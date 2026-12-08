@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '/lib/supabaseClient';
+import { supabase } from '../lib/supabaseClient';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -41,7 +41,7 @@ export default function Login() {
 
   return (
     <div style={{ maxWidth: 380, margin: '40px auto', padding: 20 }}>
-      <h2>Oxford Academy Nushki — Login</h2>
+      <h2>Oxford Academy Nushki - Login</h2>
 
       <form onSubmit={handleLogin}>
         <div style={{ marginBottom: 12 }}>
