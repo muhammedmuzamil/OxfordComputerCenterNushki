@@ -1,84 +1,743 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import logo from '../assets/oxford-logo.png';
+
+const ROLE_LABELS = {
+  admin: 'Administrator',
+  teacher: 'Teacher',
+  student: 'Student',
+};
+
+function GoogleIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" />
+      <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.9 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
+function FacebookIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="#1877F2"
+        d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"
+      />
+    </svg>
+  );
+}
 
 export default function Login() {
+  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [userProfile, setUserProfile] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
 
-  async function handleLogin(e) {
-    e.preventDefault();
-    setLoading(true);
-    setErrorMsg('');
+  const [busy, setBusy] = useState(''); // '' | 'email' | 'google' | 'facebook' | 'signout'
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState('');
+
+  const isSignup = mode === 'signup';
+  const isBusy = busy !== '';
+
+  // Track the auth session (handles page reloads and OAuth redirects).
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        setUser(data?.session?.user ?? null);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthReady(true);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setUser(session?.user ?? null);
+      setAuthReady(true);
     });
 
-    if (error) {
-      setErrorMsg(error.message);
-      setLoading(false);
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  // Load the profile whenever the signed-in user changes.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!userId) {
+      setProfile(null);
+      setProfileError('');
+      setProfileLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setProfileLoading(true);
+    setProfileError('');
+
+    supabase
+      .from('profiles')
+      .select('id, full_name, role')
+      .eq('id', userId)
+      .single()
+      .then(({ data, error: queryError }) => {
+        if (cancelled) return;
+        if (queryError) {
+          setProfile(null);
+          setProfileError(
+            queryError.code === 'PGRST116'
+              ? 'Your profile has not been created yet. Please try again in a moment or contact the school office.'
+              : `Could not load your profile: ${queryError.message}`
+          );
+        } else {
+          setProfile(data);
+        }
+        setProfileLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  function switchMode(nextMode) {
+    if (isBusy || nextMode === mode) return;
+    setMode(nextMode);
+    setError('');
+    setInfo('');
+    setPassword('');
+    setShowPassword(false);
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (isBusy) return;
+
+    setError('');
+    setInfo('');
+
+    const cleanEmail = email.trim();
+    const cleanName = fullName.trim();
+
+    if (isSignup && !cleanName) {
+      setError('Enter your full name.');
+      return;
+    }
+    if (!cleanEmail) {
+      setError('Enter your email address.');
+      return;
+    }
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
+    if (isSignup && password.length < 6) {
+      setError('Use a password with at least 6 characters.');
       return;
     }
 
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('id, full_name, role')
-      .eq('id', data.user.id)
-      .single();
+    setBusy('email');
+    try {
+      if (isSignup) {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { data: { full_name: cleanName } },
+        });
 
-    if (profileError) {
-      setErrorMsg(profileError.message);
-    } else {
-      setUserProfile(profile);
+        if (signUpError) throw signUpError;
+
+        if (data?.session) {
+          // Email confirmation is off: the user is signed in and the profile loads automatically.
+          setUser(data.session.user);
+          setPassword('');
+        } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setError('An account with this email already exists. Switch to Login instead.');
+        } else {
+          setInfo(
+            `We sent a confirmation link to ${cleanEmail}. Open it to activate your account, then come back and log in.`
+          );
+          setPassword('');
+        }
+      } else {
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+
+        if (signInError) throw signInError;
+
+        if (data?.session) {
+          setUser(data.session.user);
+          setPassword('');
+        }
+      }
+    } catch (err) {
+      setError(err?.message || 'Something went wrong. Please try again.');
+    } finally {
+      setBusy('');
     }
-
-    setLoading(false);
   }
 
+  async function handleOAuth(provider) {
+    if (isBusy) return;
+
+    setError('');
+    setInfo('');
+    setBusy(provider);
+
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: window.location.origin },
+      });
+      if (oauthError) throw oauthError;
+      // On success the browser redirects to the provider, so keep the buttons disabled.
+    } catch (err) {
+      setError(err?.message || `Could not continue with ${provider}. Please try again.`);
+      setBusy('');
+    }
+  }
+
+  async function handleSignOut() {
+    if (isBusy) return;
+
+    setError('');
+    setInfo('');
+    setBusy('signout');
+
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
+      setUser(null);
+      setProfile(null);
+      setPassword('');
+    } catch (err) {
+      setError(err?.message || 'Could not sign out. Please try again.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const displayName =
+    profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || '';
+  const roleKey = profile?.role ? String(profile.role).toLowerCase() : '';
+  const roleLabel = ROLE_LABELS[roleKey] || profile?.role || 'No role assigned';
+
   return (
-    <div style={{ maxWidth: 380, margin: '40px auto', padding: 20 }}>
-      <h2>Oxford Academy Nushki - Login</h2>
+    <div className="oa-page">
+      <style>{styles}</style>
 
-      <form onSubmit={handleLogin}>
-        <div style={{ marginBottom: 12 }}>
-          <label>Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            style={{ width: '100%', padding: 8, marginTop: 4 }}
-          />
-        </div>
+      <main className="oa-card">
+        <header className="oa-header">
+          <img className="oa-logo" src={logo} alt="Oxford Computer Center Nushki crest" />
+          <h1 className="oa-title">Oxford Academy Nushki</h1>
+        </header>
 
-        <div style={{ marginBottom: 12 }}>
-          <label>Password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            style={{ width: '100%', padding: 8, marginTop: 4 }}
-          />
-        </div>
+        {!authReady ? (
+          <p className="oa-muted oa-center" role="status">
+            Checking your session...
+          </p>
+        ) : user ? (
+          <section className="oa-account" aria-live="polite">
+            {profileLoading ? (
+              <p className="oa-muted oa-center" role="status">
+                Loading your profile...
+              </p>
+            ) : (
+              <>
+                <p className="oa-subtitle">You are signed in</p>
 
-        <button type="submit" disabled={loading} style={{ padding: '8px 16px' }}>
-          {loading ? 'Signing in...' : 'Sign In'}
-        </button>
-      </form>
+                <dl className="oa-profile">
+                  <div className="oa-profile-row">
+                    <dt>Name</dt>
+                    <dd>{displayName}</dd>
+                  </div>
+                  <div className="oa-profile-row">
+                    <dt>Role</dt>
+                    <dd>
+                      {profile ? (
+                        <span className={`oa-role oa-role-${roleKey || 'none'}`}>{roleLabel}</span>
+                      ) : (
+                        <span className="oa-muted">Not available</span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
 
-      {errorMsg && <p style={{ color: 'red', marginTop: 12 }}>{errorMsg}</p>}
+                {profileError && (
+                  <div className="oa-alert oa-alert-error" role="alert">
+                    {profileError}
+                  </div>
+                )}
+              </>
+            )}
 
-      {userProfile && (
-        <div style={{ marginTop: 16, padding: 12, border: '1px solid #ccc' }}>
-          <p><strong>Name:</strong> {userProfile.full_name}</p>
-          <p><strong>Role:</strong> {userProfile.role}</p>
-        </div>
-      )}
+            {error && (
+              <div className="oa-alert oa-alert-error" role="alert">
+                {error}
+              </div>
+            )}
+
+            <button type="button" className="oa-btn oa-btn-primary" onClick={handleSignOut} disabled={isBusy}>
+              {busy === 'signout' ? 'Signing out...' : 'Sign out'}
+            </button>
+          </section>
+        ) : (
+          <>
+            <p className="oa-subtitle">
+              {isSignup ? 'Create your account' : 'Log in to your account'}
+            </p>
+
+            <div className="oa-tabs" role="tablist" aria-label="Choose login or sign up">
+              <button
+                type="button"
+                role="tab"
+                id="tab-login"
+                aria-selected={!isSignup}
+                aria-controls="auth-panel"
+                className={`oa-tab ${!isSignup ? 'is-active' : ''}`}
+                onClick={() => switchMode('login')}
+                disabled={isBusy}
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-signup"
+                aria-selected={isSignup}
+                aria-controls="auth-panel"
+                className={`oa-tab ${isSignup ? 'is-active' : ''}`}
+                onClick={() => switchMode('signup')}
+                disabled={isBusy}
+              >
+                Sign Up
+              </button>
+            </div>
+
+            <form
+              id="auth-panel"
+              role="tabpanel"
+              aria-labelledby={isSignup ? 'tab-signup' : 'tab-login'}
+              className="oa-form"
+              onSubmit={handleSubmit}
+              noValidate
+            >
+              {isSignup && (
+                <div className="oa-field">
+                  <label htmlFor="full-name">Full name</label>
+                  <input
+                    id="full-name"
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    disabled={isBusy}
+                    placeholder="Your full name"
+                  />
+                </div>
+              )}
+
+              <div className="oa-field">
+                <label htmlFor="email">Email</label>
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={isBusy}
+                  placeholder="you@example.com"
+                />
+              </div>
+
+              <div className="oa-field">
+                <label htmlFor="password">Password</label>
+                <div className="oa-password">
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={isSignup ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={isBusy}
+                    placeholder={isSignup ? 'At least 6 characters' : 'Your password'}
+                  />
+                  <button
+                    type="button"
+                    className="oa-toggle"
+                    onClick={() => setShowPassword((s) => !s)}
+                    disabled={isBusy}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
+
+              <div aria-live="polite">
+                {error && (
+                  <div className="oa-alert oa-alert-error" role="alert">
+                    {error}
+                  </div>
+                )}
+                {info && (
+                  <div className="oa-alert oa-alert-info" role="status">
+                    {info}
+                  </div>
+                )}
+              </div>
+
+              <button type="submit" className="oa-btn oa-btn-primary" disabled={isBusy}>
+                {busy === 'email'
+                  ? isSignup
+                    ? 'Creating account...'
+                    : 'Logging in...'
+                  : isSignup
+                  ? 'Create account'
+                  : 'Log in'}
+              </button>
+            </form>
+
+            <div className="oa-divider" role="separator">
+              <span>or</span>
+            </div>
+
+            <div className="oa-social">
+              <button
+                type="button"
+                className="oa-btn oa-btn-social"
+                onClick={() => handleOAuth('google')}
+                disabled={isBusy}
+              >
+                <GoogleIcon />
+                {busy === 'google' ? 'Redirecting...' : 'Continue with Google'}
+              </button>
+              <button
+                type="button"
+                className="oa-btn oa-btn-social"
+                onClick={() => handleOAuth('facebook')}
+                disabled={isBusy}
+              >
+                <FacebookIcon />
+                {busy === 'facebook' ? 'Redirecting...' : 'Continue with Facebook'}
+              </button>
+            </div>
+          </>
+        )}
+      </main>
     </div>
   );
 }
+
+const styles = `
+.oa-page {
+  --navy: #0a1f5c;
+  --navy-deep: #06133a;
+  --blue: #1d4ed8;
+  --gold: #f2b705;
+  --gold-soft: #fff6d6;
+  --ink: #14213d;
+  --muted: #5b6785;
+  --line: #d9dfec;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --ok-bg: #e8f1ff;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  padding: clamp(16px, 4vw, 40px);
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #1b3a97 0%, transparent 60%),
+    linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%);
+  background-attachment: fixed;
+}
+
+.oa-page *, .oa-page *::before, .oa-page *::after { box-sizing: border-box; }
+
+/* margin:auto centers the card when there is room and lets the page scroll
+   normally when there is not, so nothing is ever clipped at the top. */
+.oa-card {
+  width: 100%;
+  max-width: 440px;
+  margin: auto;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: clamp(22px, 5vw, 36px);
+  border-top: 5px solid var(--gold);
+  box-shadow: 0 24px 60px rgba(2, 8, 30, 0.45);
+}
+
+.oa-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.oa-logo {
+  display: block;
+  width: clamp(110px, 32vw, 160px);
+  height: auto;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(6, 19, 58, 0.25));
+}
+
+.oa-title {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.25rem, 4.5vw, 1.6rem);
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: var(--navy);
+}
+
+.oa-subtitle {
+  margin: 4px 0 20px;
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.oa-muted { color: var(--muted); }
+.oa-center { text-align: center; margin: 24px 0 8px; }
+
+.oa-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background: #eef1f8;
+  border-radius: 12px;
+}
+
+.oa-tab {
+  appearance: none;
+  border: 0;
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.oa-tab.is-active {
+  background: #ffffff;
+  color: var(--navy);
+  box-shadow: 0 1px 3px rgba(10, 31, 92, 0.18);
+}
+
+.oa-tab:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.oa-form { display: flex; flex-direction: column; gap: 14px; }
+
+.oa-field { display: flex; flex-direction: column; gap: 6px; }
+
+.oa-field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 16px font size stops iOS Safari from zooming the page when an input is focused. */
+.oa-field input {
+  width: 100%;
+  padding: 12px 13px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.oa-field input::placeholder { color: #98a2b8; }
+
+.oa-field input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.18);
+}
+
+.oa-field input:disabled { background: #f4f6fb; cursor: not-allowed; }
+
+.oa-password { position: relative; }
+.oa-password input { padding-right: 68px; }
+
+.oa-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.oa-toggle:disabled { color: var(--muted); cursor: not-allowed; }
+
+.oa-alert {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.oa-alert + .oa-alert { margin-top: 8px; }
+.oa-account .oa-alert { margin-bottom: 14px; }
+.oa-alert-error { background: var(--danger-bg); color: var(--danger); border: 1px solid #f5c2bd; }
+.oa-alert-info { background: var(--ok-bg); color: #163a8a; border: 1px solid #bcd3fb; }
+
+.oa-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  font: inherit;
+  font-weight: 600;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease, opacity 0.15s ease;
+}
+
+.oa-btn:active:not(:disabled) { transform: translateY(1px); }
+.oa-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.oa-btn-primary {
+  border: 0;
+  color: #ffffff;
+  background: var(--navy);
+}
+
+.oa-btn-primary:hover:not(:disabled) { background: #11308a; }
+
+.oa-btn-social {
+  color: var(--ink);
+  background: #ffffff;
+  border: 1.5px solid var(--line);
+}
+
+.oa-btn-social:hover:not(:disabled) { background: #f6f8fd; border-color: #c3cce2; }
+
+.oa-btn:focus-visible,
+.oa-tab:focus-visible,
+.oa-toggle:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.oa-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.oa-divider::before,
+.oa-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.oa-social { display: flex; flex-direction: column; gap: 10px; }
+
+.oa-profile {
+  margin: 0 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.oa-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 16px;
+}
+
+.oa-profile-row + .oa-profile-row { border-top: 1px solid var(--line); }
+.oa-profile dt { font-size: 0.85rem; color: var(--muted); }
+.oa-profile dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+.oa-role {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: #eef1f8;
+  color: var(--navy);
+}
+
+.oa-role-admin { background: var(--gold-soft); color: #7a5700; }
+.oa-role-teacher { background: #e3f2ec; color: #136041; }
+.oa-role-student { background: var(--ok-bg); color: #163a8a; }
+
+/* Small phones */
+@media (max-width: 380px) {
+  .oa-page { padding: 12px; }
+  .oa-card { border-radius: 16px; }
+  .oa-profile-row { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .oa-profile dd { text-align: left; }
+}
+
+/* Short screens such as phones in landscape: put the logo beside the title. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .oa-header { flex-direction: row; justify-content: center; text-align: left; }
+  .oa-logo { width: 72px; }
+}
+
+/* Tablets and desktops */
+@media (min-width: 768px) {
+  .oa-card { max-width: 480px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-page * { transition: none !important; }
+}
+`;
