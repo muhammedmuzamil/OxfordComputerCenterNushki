@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabaseClient';
-import logo from '../assets/oxford-logo.png';
+import { supabase } from './lib/supabaseClient';
+import logo from './assets/oxford-logo.png';
 
 const ROLE_LABELS = {
   admin: 'Administrator',
