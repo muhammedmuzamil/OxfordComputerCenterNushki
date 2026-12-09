@@ -741,3 +741,15 @@ const styles = `
   .oa-page * { transition: none !important; }
 }
 `;
+const handleOAuthLogin = async (provider) => {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: `${window.location.origin}/dashboard`,
+    },
+  });
+
+  if (error) {
+    alert(error.message);
+  }
+};
