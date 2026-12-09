@@ -1,1433 +1,1809 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import academyLogo from "../assets/oxford-logo.png";
 
-const SITE = {
-  name: "Oxford Computer Center & Oxford Academy Nushki",
-  shortName: "Oxford Academy Nushki",
-  established: "Est. 2015",
-  city: "Nushki",
-  province: "Balochistan",
-  address: "Main Road, Nushki, Balochistan",
-  phoneDisplay: "+92 300 0000000",
-  whatsappDigits: "923000000000",
-  email: "info@oxfordacademynushki.edu.pk",
-  hours: "Mon – Sat: 8:00 AM – 6:00 PM",
-  facebookUrl: "https://facebook.com",
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
+/* =========================================================
+   OXFORD COMPUTER CENTER & OXFORD ACADEMY — NUSHKI
+   Main public homepage
+   ========================================================= */
+
+/* ---------------- EDITABLE CONFIGURATION ---------------- */
+
+const LOGIN_ROUTE = "/login";
+
+const ACADEMY = {
+  name: "Oxford Computer Center",
+  subtitle: "& Oxford Academy Nushki",
+  established: "2015",
+  motto: "رب زدني علماً",
+  tagline: "Learn • Grow • Excel",
+  // Replace with the academy's official contact details.
+  phone: "",
+  whatsapp: "",
+  email: "",
+  address: "Nushki, Balochistan, Pakistan",
 };
 
+const DEVELOPER = {
+  name: "Muhammed Muzamil",
+  specialty: "System Design & Web Architecture",
+  email: "Muhammedmuzamil104@gmail.com",
+  phone: "03196678064",
+};
+
+const LOGO = "/src/assets/oxford-logo.png";
+
+/* Replace these image URLs with your actual campus photographs. */
 const HERO_SLIDES = [
   {
-    id: "admissions-2026",
-    badge: "ADMISSIONS OPEN 2026 • EST. 2015",
-    posterTag: "FLAGSHIP ACADEMY POSTER",
-    title: "Oxford Academy Nushki",
-    highlight: "Modern Tech & Digital Excellence.",
-    subtitle:
-      "Shaping skilled graduates in Nushki since 2015 with practical computer labs, AI-ready workflows, certified diplomas, and dedicated role-based student & staff portals.",
     image:
-      "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=1600&q=80",
-    fallbackGradient: "from-[#050816] via-[#0d1f3c] to-[#132e59]",
-    metrics: [
-      { label: "Est. Heritage", value: "Since 2015" },
-      { label: "Training Style", value: "Practical Lab" },
-      { label: "Campus Role Portal", value: "Admin • Teacher • Student" },
-    ],
-    primaryCta: { label: "Explore Courses", href: "#courses" },
-    secondaryCta: { label: "Enroll / Sign Up", action: "signup" },
+      "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=1800&q=85",
+    eyebrow: "BUILD YOUR DIGITAL FUTURE",
+    title: "Where Technology Meets Education.",
+    description:
+      "Discover practical computer education, creative skills, and modern technology in a learning environment designed for your future.",
+    accent: "Your Future Starts Here.",
   },
   {
-    id: "computer-labs",
-    badge: "COMPUTER LABS • NUSHKI",
-    posterTag: "PRACTICAL WORKSTATION LABS",
-    title: "Dedicated Computer Labs",
-    highlight: "Hands-On Practice Every Day.",
-    subtitle:
-      "Individual student workstations, structured lab exercises, and guided instructor supervision so learners build real confidence rather than memorizing theory alone.",
     image:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1600&q=80",
-    fallbackGradient: "from-[#060b19] via-[#0b2545] to-[#134074]",
-    metrics: [
-      { label: "Workstations", value: "Individual Systems" },
-      { label: "Batch Shifts", value: "Morning & Evening" },
-      { label: "Guidance", value: "Live Lab Support" },
-    ],
-    primaryCta: { label: "View Lab Rules", href: "#documentation" },
-    secondaryCta: { label: "Student Portal Login", action: "login" },
+      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1800&q=85",
+    eyebrow: "LEARN BY DOING",
+    title: "Practical Skills. Real Opportunities.",
+    description:
+      "Develop your confidence through hands-on computer training, guided projects, and professional learning.",
+    accent: "Turn Knowledge Into Skills.",
   },
   {
-    id: "ai-robotics",
-    badge: "AI, AUTOMATION & FUTURE TECH",
-    posterTag: "NEXT-GEN SKILLS POSTER",
-    title: "AI, Coding & Robotics",
-    highlight: "Prepared for Tomorrow's Tech.",
-    subtitle:
-      "Practical introduction to artificial intelligence tools, prompt workflows, modern web foundations, and smart systems tailored for ambitious learners in Balochistan.",
     image:
-      "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=1600&q=80",
-    fallbackGradient: "from-[#050816] via-[#111d3a] to-[#1e3a8a]",
-    metrics: [
-      { label: "Focus Areas", value: "AI • Web • Automation" },
-      { label: "Skill Level", value: "Beginner Friendly" },
-      { label: "Career Path", value: "Freelance & Tech" },
-    ],
-    primaryCta: { label: "Browse Tech Courses", href: "#courses" },
-    secondaryCta: { label: "Create Account", action: "signup" },
-  },
-  {
-    id: "digital-portal",
-    badge: "SMART CAMPUS ECOSYSTEM",
-    posterTag: "UNIFIED PORTAL POSTER",
-    title: "One Portal for Everyone",
-    highlight: "Admin, Teacher & Student.",
-    subtitle:
-      "Seamless role-based access for administration, instructors, and students—keeping profiles, academic records, and workflows organized in one modern platform.",
-    image:
-      "https://images.unsplash.com/photo-1551434678-e076c223a692?auto=format&fit=crop&w=1600&q=80",
-    fallbackGradient: "from-[#050816] via-[#0f172a] to-[#1e293b]",
-    metrics: [
-      { label: "Administrator", value: "Campus Oversight" },
-      { label: "Faculty", value: "Classes & Guidance" },
-      { label: "Students", value: "Account & Progress" },
-    ],
-    primaryCta: { label: "Log in to Portal", action: "login" },
-    secondaryCta: { label: "Sign Up Now", action: "signup" },
+      "https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=1800&q=85",
+    eyebrow: "CREATE • EXPLORE • EXCEL",
+    title: "A Better Way to Learn Technology.",
+    description:
+      "Explore computer fundamentals, graphic designing, video editing, and web development.",
+    accent: "Make Your Ideas Happen.",
   },
 ];
 
-const BENTO_ITEMS = [
-  {
-    id: "legacy",
-    span: "lg:col-span-7",
-    dark: false,
-    tag: "ESTABLISHED 2015 • NUSHKI",
-    title: "A Decade of Trusted Digital Education in Nushki",
-    description:
-      "Oxford Computer Center & Oxford Academy Nushki has served students across Nushki and surrounding areas with disciplined instruction, accessible learning, and practical computer skills.",
-    stat: "Est. 2015",
-    statLabel: "Serving Nushki learners",
-  },
-  {
-    id: "practical-first",
-    span: "lg:col-span-5",
-    dark: true,
-    tag: "LAB-FIRST METHODOLOGY",
-    title: "Learn by Doing on Real Systems",
-    description:
-      "Every module pairs clear concepts with hands-on computer lab practice, real files, and step-by-step skill building.",
-    stat: "100%",
-    statLabel: "Practical lab emphasis",
-  },
-  {
-    id: "ai-modern",
-    span: "lg:col-span-4",
-    dark: false,
-    tag: "AI & MODERN TOOLS",
-    title: "Future-Ready Digital Fluency",
-    description:
-      "From office suites and web basics to AI-assisted productivity and freelancing readiness, students build relevant skills.",
-    stat: "AI + IT",
-    statLabel: "Modern curriculum tracks",
-  },
-  {
-    id: "flexible-batches",
-    span: "lg:col-span-4",
-    dark: false,
-    tag: "CONVENIENT SCHEDULES",
-    title: "Morning & Evening Batches",
-    description:
-      "Designed around school, college, and daily routines so students can attend classes and lab sessions comfortably.",
-    stat: "2 Shifts",
-    statLabel: "Morning & Evening options",
-  },
-  {
-    id: "role-portal",
-    span: "lg:col-span-4",
-    dark: true,
-    tag: "ROLE-BASED ARCHITECTURE",
-    title: "Dedicated Admin, Teacher & Student Views",
-    description:
-      "Authenticated accounts connect directly to each user's role with clean navigation and secure profile handling.",
-    stat: "3 Roles",
-    statLabel: "Admin • Teacher • Student",
-  },
-];
+/* ---------------- COURSE DATA ---------------- */
 
 const COURSES = [
   {
-    id: "cit",
-    title: "CIT (Certificate in Information Technology)",
-    category: "IT & Office",
+    id: 1,
+    title: "Basic Computer Course",
+    category: "Basic Computer",
+    short: "Build a strong foundation in computer operation and digital productivity.",
+    duration: "3 Months",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner",
+    icon: "💻",
+    color: "blue",
+    modules: [
+      "Introduction to Computers",
+      "Computer Hardware & Software",
+      "Windows Operating System",
+      "Microsoft Word",
+      "Microsoft Excel",
+      "Microsoft PowerPoint",
+      "Internet & Email",
+      "Typing and Practical Assignments",
+    ],
+  },
+  {
+    id: 2,
+    title: "Graphic Designing",
+    category: "Designing",
+    short: "Learn to create professional graphics, posters, social media designs, and branding.",
+    duration: "3 Months",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner to Intermediate",
+    icon: "🎨",
+    color: "purple",
+    modules: [
+      "Introduction to Graphic Design",
+      "Design Principles",
+      "Color Theory: RGB & CMYK",
+      "Typography",
+      "Adobe Photoshop",
+      "Adobe Illustrator",
+      "Social Media Design",
+      "Logo & Poster Design",
+      "Practical Portfolio Projects",
+    ],
+  },
+  {
+    id: 3,
+    title: "Video Editing",
+    category: "Video Editing",
+    short: "Understand video editing, storytelling, transitions, and professional content creation.",
+    duration: "3 Months",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner to Intermediate",
+    icon: "🎬",
+    color: "pink",
+    modules: [
+      "Introduction to Video Editing",
+      "Video Formats and Resolutions",
+      "Timeline and Editing Basics",
+      "Cutting and Trimming",
+      "Transitions and Effects",
+      "Audio Editing",
+      "Color Correction",
+      "Exporting Projects",
+    ],
+  },
+  {
+    id: 4,
+    title: "Web Development",
+    category: "Web Development",
+    short: "Learn how modern websites are designed, developed, and brought online.",
     duration: "6 Months",
-    shift: "Morning & Evening",
-    summary:
-      "Complete foundation in computer fundamentals, operating systems, office productivity, internet research, and practical lab skills.",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner to Advanced",
+    icon: "🌐",
+    color: "cyan",
     modules: [
-      "Computer Fundamentals & Operating Systems",
-      "MS Word, Excel, PowerPoint & Document Formatting",
-      "Internet, Email Etiquette & Cloud Basics",
-      "Practical Lab Assignments & Final Assessment",
-    ],
-  },
-  {
-    id: "dit",
-    title: "DIT (Diploma in Information Technology)",
-    category: "IT & Office",
-    duration: "1 Year",
-    shift: "Morning & Evening",
-    summary:
-      "In-depth diploma program covering core computing, office automation, database/web fundamentals, and structured lab evaluations.",
-    modules: [
-      "Information Technology & System Architecture",
-      "Advanced Office Suite & Data Organization",
-      "Web & Programming Fundamentals",
-      "Semester Lab Projects & Diploma Evaluation",
-    ],
-  },
-  {
-    id: "web-ai",
-    title: "Web Development & AI Tools",
-    category: "Web & AI",
-    duration: "4 Months",
-    shift: "Evening / Special Batch",
-    summary:
-      "Build responsive websites using HTML, CSS, and modern JavaScript while learning practical AI tools for coding, research, and productivity.",
-    modules: [
-      "Semantic HTML5, Modern CSS3 & Responsive Layouts",
-      "Interactive JavaScript & UI Components",
-      "AI Prompting, Research & Productivity Workflows",
-      "Capstone Responsive Website Project",
-    ],
-  },
-  {
-    id: "graphic-freelancing",
-    title: "Graphic Design & Freelancing",
-    category: "Design & Freelancing",
-    duration: "3 Months",
-    shift: "Morning & Evening",
-    summary:
-      "Visual design principles, posters, social media creatives, brand identity basics, and practical freelancing profile preparation.",
-    modules: [
-      "Color Theory, Typography & Visual Hierarchy",
-      "Posters, Banners & Social Media Graphics",
-      "Portfolio Building & Client Communication",
-      "Practical Design Showcase",
-    ],
-  },
-  {
-    id: "office-accounting",
-    title: "Office Automation & Accounting",
-    category: "IT & Office",
-    duration: "3 Months",
-    shift: "Morning & Evening",
-    summary:
-      "Practical spreadsheet modeling, reporting, invoicing templates, and organized digital record-keeping for offices and businesses.",
-    modules: [
-      "Spreadsheets, Formulas, Tables & Reports",
-      "Business Documentation & Record Management",
-      "Accuracy Audits & Workflow Templates",
-      "Practical Office Case Study",
-    ],
-  },
-  {
-    id: "english-comm",
-    title: "English Language & Digital Communication",
-    category: "Language",
-    duration: "3 Months",
-    shift: "Morning & Evening",
-    summary:
-      "Build confident spoken and written English for academic growth, presentations, interviews, and clear digital communication.",
-    modules: [
-      "Spoken Fluency, Pronunciation & Listening",
-      "Grammar in Context & Paragraph Writing",
-      "Presentation & Interview Confidence",
-      "Interactive Speaking & Writing Practice",
+      "Introduction to Web Development",
+      "HTML Fundamentals",
+      "CSS and Responsive Design",
+      "JavaScript Fundamentals",
+      "React Fundamentals",
+      "Tailwind CSS",
+      "Working with APIs",
+      "Website Projects",
+      "Introduction to Deployment",
     ],
   },
 ];
 
 const CATEGORIES = [
-  "All Programs",
-  "IT & Office",
-  "Web & AI",
-  "Design & Freelancing",
-  "Language",
+  "All",
+  "Basic Computer",
+  "Designing",
+  "Video Editing",
+  "Web Development",
 ];
 
-const DOCS = [
-  {
-    id: "about",
-    tab: "About Academy",
-    heading: "About Oxford Computer Center & Oxford Academy Nushki",
-    meta: "Institutional Profile • Est. 2015 • Nushki, Balochistan",
-    paragraphs: [
-      "Founded in 2015 in Nushki, Oxford Computer Center & Oxford Academy Nushki focuses on practical, accessible, and disciplined education that equips students with real-world digital and academic capabilities.",
-      "Our goal is to bridge the gap between classroom concepts and modern practical execution so students can study, practice, and grow with confidence.",
-    ],
-    points: [
-      "Established in 2015 with a focus on practical skill development in Nushki.",
-      "Structured learning environment combining theory, lab practice, and mentorship.",
-      "Integrated digital portal supporting Admin, Teacher, and Student roles.",
-    ],
-  },
-  {
-    id: "admissions",
-    tab: "Admissions & Rules",
-    heading: "Admissions & Student Registration Guidelines",
-    meta: "Enrollment Policy • Batch Allocation & Account Setup",
-    paragraphs: [
-      "Admissions open at the start of new academic sessions and course batches. Seats in specific shifts are allocated on a first-come, merit-of-commitment basis.",
-      "Students can create their portal account online and complete campus registration details at the academy office in Nushki.",
-    ],
-    points: [
-      "Bring B-Form / CNIC copy, previous academic document (if applicable), and passport photos.",
-      "Select preferred course and shift (Morning or Evening) during registration.",
-      "Keep your registered email/account credentials safe for portal access.",
-    ],
-  },
-  {
-    id: "exams",
-    tab: "Exams & Certificates",
-    heading: "Assessment, Attendance & Certification Policy",
-    meta: "Academic Standards • Practical & Theory Evaluation",
-    paragraphs: [
-      "Certificates and diplomas are awarded to candidates who meet attendance expectations and complete coursework, lab tasks, and required assessments.",
-      "Practical lab performance carries strong weight so certificates reflect genuine hands-on ability.",
-    ],
-    points: [
-      "Regular attendance and active participation in lab sessions are required.",
-      "Complete assigned practical tasks, projects, and scheduled evaluations.",
-      "Official academy certificates are issued upon successful course completion.",
-    ],
-  },
-  {
-    id: "lab-conduct",
-    tab: "Lab Code of Conduct",
-    heading: "Computer Lab Code of Conduct & Safety",
-    meta: "Lab Discipline • Workstation & Network Care",
-    paragraphs: [
-      "Computer labs are shared learning spaces. Every student is responsible for keeping their assigned workstation, keyboard, mouse, and desk clean and undamaged.",
-      "Unauthorized software changes, tampering with system settings, or misuse of lab equipment is not permitted.",
-    ],
-    points: [
-      "No food, drinks, or liquid containers near computers or lab equipment.",
-      "Report any hardware, display, or software issue immediately to the lab instructor.",
-      "Log out of personal accounts and shut down or leave stations tidy after use.",
-    ],
-  },
-];
+/* ---------------- ICON COMPONENT ---------------- */
 
-const LEADERSHIP = [
-  {
-    name: "Shabeer Azad",
-    role: "Director & Administrator",
-    badge: "ADMINISTRATION",
-    bio: "Leads institutional vision, academic standards, student support, and administrative operations at Oxford Academy Nushki since its establishment.",
-  },
-  {
-    name: "Sajjad Mengal",
-    role: "Senior Instructor & Faculty",
-    badge: "FACULTY & LABS",
-    bio: "Guides students through structured coursework, practical computer lab exercises, and hands-on technical skill building.",
-  },
-];
+function Icon({ name, size = 20, className = "" }) {
+  const paths = {
+    menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
+    close: <><path d="m18 6-12 12M6 6l12 12" /></>,
+    search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+    arrow: <><path d="M5 12h14M12 5l7 7-7 7" /></>,
+    down: <><path d="m6 9 6 6 6-6" /></>,
+    right: <><path d="m9 18 6-6-6-6" /></>,
+    check: <><path d="m5 12 4 4L19 6" /></>,
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    phone: <><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 1.9L7.7 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 1.9-.6l3 .5a2 2 0 0 1 2.1 2.4Z" /></>,
+    mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
+    location: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
+    graduation: <><path d="m2 10 10-5 10 5-10 5-10-5Z" /><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6" /></>,
+    globe: <><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" /></>,
+    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 8v6M23 11h-6" /></>,
+    laptop: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M2 21h20M8 17l-1 4M16 17l1 4" /></>,
+    calendar: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>,
+  };
 
-const FAQS = [
-  {
-    q: "How do I log in or create an account on the portal?",
-    a: "Click 'Log in' or 'Sign Up' in the top navigation bar (or 'Portal' on mobile). Once signed in, your profile role (admin, teacher, or student) determines your dashboard view.",
-  },
-  {
-    q: "Are morning and evening batches available?",
-    a: "Yes, most core programs offer Morning and Evening batch options subject to seat availability. Contact the Nushki campus for current batch timings.",
-  },
-  {
-    q: "Do I need prior computer experience to join?",
-    a: "No prior experience is required for beginner foundation programs like CIT, Office Automation, or English Language—classes start from the basics.",
-  },
-  {
-    q: "How can I check course fees and exact schedule details?",
-    a: "Use the quick inquiry form in the Contact section or reach out via phone/WhatsApp using the details configured in SITE.",
-  },
-  {
-    q: "Will I receive a certificate after completing a course?",
-    a: "Yes, students who fulfill attendance requirements and pass practical and theory assessments receive an academy certificate or diploma.",
-  },
-];
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {paths[name] || paths.check}
+    </svg>
+  );
+}
 
-function Reveal({ children, className = "", delay = 0 }) {
-  const ref = useRef(null);
-  const [visible, setVisible] = useState(false);
+/* ---------------- SCROLL REVEAL ---------------- */
 
+function useReveal() {
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-
-    if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
-
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setVisible(true);
-          observer.unobserve(el);
-        }
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("ox-visible");
+            observer.unobserve(entry.target);
+          }
+        });
       },
-      { threshold: 0.1, rootMargin: "0px 0px -30px 0px" }
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
     );
 
-    observer.observe(el);
+    document.querySelectorAll(".ox-reveal").forEach((el) => {
+      observer.observe(el);
+    });
+
     return () => observer.disconnect();
   }, []);
+}
+
+/* ---------------- MODAL ---------------- */
+
+function Modal({ open, onClose, title, children, wide = false }) {
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", handleKey);
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      document.body.style.overflow = "";
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
 
   return (
     <div
-      ref={ref}
-      style={{ transitionDelay: `${delay}ms` }}
-      className={`oa-reveal ${visible ? "is-visible" : ""} ${className}`}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#031326]/75 p-4 backdrop-blur-md"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      {children}
+      <div
+        className={`ox-modal relative max-h-[90vh] w-full ${
+          wide ? "max-w-2xl" : "max-w-lg"
+        } overflow-y-auto rounded-[28px] bg-white shadow-2xl`}
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur">
+          <h3 className="text-xl font-extrabold text-[#082B59]">{title}</h3>
+          <button
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded-full bg-slate-100 p-2 text-slate-600 transition hover:bg-slate-200"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="p-6">{children}</div>
+      </div>
     </div>
   );
 }
 
-export default function Home({ onLogin, onSignUp, onOpenAuth }) {
-  const [logoError, setLogoError] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+/* ---------------- ENROLLMENT FORM ---------------- */
 
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [brokenImages, setBrokenImages] = useState({});
-  const touchStartX = useRef(null);
-
-  const [selectedCategory, setSelectedCategory] = useState("All Programs");
-  const [activeCourse, setActiveCourse] = useState(null);
-
-  const [activeDocId, setActiveDocId] = useState(DOCS[0].id);
-  const [openFaqIndex, setOpenFaqIndex] = useState(0);
-
-  const [inquiry, setInquiry] = useState({
-    name: "",
-    course: COURSES[0].title,
-    shift: "Morning",
-    message: "",
+function EnrollmentForm({ selectedCourse = "", onClose }) {
+  const [form, setForm] = useState({
+    studentName: "",
+    guardianName: "",
+    dob: "",
+    qualification: "",
+    phone: "",
+    course: selectedCourse,
+    batch: "",
   });
-  const [inquiryNotice, setInquiryNotice] = useState("");
 
-  const goToAuth = useCallback(
-    (mode = "login") => {
-      setMobileMenuOpen(false);
-      setActiveCourse(null);
+  const [submitted, setSubmitted] = useState(false);
 
-      if (mode === "signup") {
-        if (typeof onSignUp === "function") return onSignUp();
-        if (typeof onOpenAuth === "function") return onOpenAuth("signup");
-        window.location.assign("/signup");
-        return;
-      }
+  const update = (e) => {
+    setForm((old) => ({ ...old, [e.target.name]: e.target.value }));
+  };
 
-      if (typeof onLogin === "function") return onLogin();
-      if (typeof onOpenAuth === "function") return onOpenAuth("login");
-      window.location.assign("/login");
-    },
-    [onLogin, onSignUp, onOpenAuth]
+  const submit = (e) => {
+    e.preventDefault();
+    setSubmitted(true);
+
+    // Connect this handler to your Supabase applications table
+    // when you are ready to save real student applications.
+  };
+
+  if (submitted) {
+    return (
+      <div className="py-8 text-center">
+        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+          <Icon name="check" size={32} />
+        </div>
+        <h3 className="text-2xl font-black text-[#082B59]">
+          Form Completed!
+        </h3>
+        <p className="mt-3 text-sm leading-7 text-slate-500">
+          Your enrollment information has been prepared. This demo does not
+          yet save applications to a database. Contact the academy to complete
+          your admission.
+        </p>
+        <button
+          onClick={onClose}
+          className="mt-6 rounded-xl bg-[#082B59] px-7 py-3 font-bold text-white transition hover:bg-[#10447c]"
+        >
+          Close
+        </button>
+      </div>
+    );
+  }
+
+  const fieldClass =
+    "mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-[#16B8E8] focus:bg-white focus:ring-2 focus:ring-[#16B8E8]/15";
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="text-sm font-semibold text-slate-700">
+          Student Name *
+          <input
+            required
+            name="studentName"
+            value={form.studentName}
+            onChange={update}
+            placeholder="Enter full name"
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="text-sm font-semibold text-slate-700">
+          Father / Guardian Name *
+          <input
+            required
+            name="guardianName"
+            value={form.guardianName}
+            onChange={update}
+            placeholder="Guardian's name"
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="text-sm font-semibold text-slate-700">
+          Date of Birth *
+          <input
+            required
+            type="date"
+            name="dob"
+            value={form.dob}
+            onChange={update}
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="text-sm font-semibold text-slate-700">
+          Qualification *
+          <input
+            required
+            name="qualification"
+            value={form.qualification}
+            onChange={update}
+            placeholder="e.g. Matric, Intermediate"
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="text-sm font-semibold text-slate-700">
+          Phone Number *
+          <input
+            required
+            type="tel"
+            name="phone"
+            value={form.phone}
+            onChange={update}
+            placeholder="03XXXXXXXXX"
+            pattern="[0-9+\-\s]{10,16}"
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="text-sm font-semibold text-slate-700">
+          Select Course *
+          <select
+            required
+            name="course"
+            value={form.course}
+            onChange={update}
+            className={fieldClass}
+          >
+            <option value="">Choose a course</option>
+            {COURSES.map((course) => (
+              <option key={course.id} value={course.title}>
+                {course.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label className="block text-sm font-semibold text-slate-700">
+        Preferred Batch *
+        <select
+          required
+          name="batch"
+          value={form.batch}
+          onChange={update}
+          className={fieldClass}
+        >
+          <option value="">Select preferred batch</option>
+          <option>Morning</option>
+          <option>Afternoon</option>
+          <option>Evening</option>
+          <option>Flexible / To Be Discussed</option>
+        </select>
+      </label>
+
+      <div className="rounded-xl bg-[#eff7ff] p-4 text-xs leading-6 text-slate-600">
+        Please ensure that your information is correct. The academy will
+        confirm admission and batch availability.
+      </div>
+
+      <button
+        type="submit"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] py-4 font-bold text-white shadow-lg shadow-blue-950/15 transition hover:-translate-y-0.5 hover:bg-[#10447c]"
+      >
+        Submit Enrollment Details
+        <Icon name="arrow" size={18} />
+      </button>
+    </form>
   );
+}
+
+/* ---------------- COURSE CARD ---------------- */
+
+function CourseCard({ course, onEnroll }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const iconBackground = {
+    blue: "bg-blue-100 text-blue-700",
+    purple: "bg-purple-100 text-purple-700",
+    pink: "bg-pink-100 text-pink-700",
+    cyan: "bg-cyan-100 text-cyan-700",
+  };
+
+  return (
+    <article className="group flex flex-col rounded-[25px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_35px_rgba(8,43,89,0.045)] transition duration-500 hover:-translate-y-2 hover:border-[#16B8E8]/50 hover:shadow-[0_20px_50px_rgba(8,43,89,0.12)]">
+      <div className="flex items-start justify-between">
+        <div
+          className={`flex h-14 w-14 items-center justify-center rounded-2xl text-2xl ${
+            iconBackground[course.color]
+          }`}
+        >
+          {course.icon}
+        </div>
+        <span className="rounded-full bg-amber-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+          {course.level}
+        </span>
+      </div>
+
+      <div className="mt-6">
+        <span className="text-xs font-bold uppercase tracking-[0.15em] text-[#16B8E8]">
+          {course.category}
+        </span>
+        <h3 className="mt-2 text-xl font-extrabold leading-snug text-[#082B59]">
+          {course.title}
+        </h3>
+        <p className="mt-3 min-h-[66px] text-sm leading-6 text-slate-500">
+          {course.short}
+        </p>
+      </div>
+
+      <div className="my-5 grid grid-cols-2 gap-3 border-y border-slate-100 py-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <Icon name="clock" size={15} /> Duration
+          </div>
+          <p className="mt-1 text-sm font-bold text-slate-700">
+            {course.duration}
+          </p>
+        </div>
+        <div>
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <Icon name="calendar" size={15} /> Schedule
+          </div>
+          <p className="mt-1 text-sm font-bold text-slate-700">
+            {course.schedule}
+          </p>
+        </div>
+      </div>
+
+      <div className="mb-5 flex items-center gap-2 text-xs font-bold text-emerald-700">
+        <span className="h-2 w-2 rounded-full bg-emerald-500" />
+        {course.seats}
+      </div>
+
+      <button
+        onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between border-b border-slate-100 pb-4 text-sm font-bold text-[#082B59] transition hover:text-[#16B8E8]"
+      >
+        Course Modules
+        <Icon
+          name="down"
+          size={18}
+          className={`transition-transform duration-300 ${
+            expanded ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      <div
+        className={`grid transition-all duration-300 ${
+          expanded
+            ? "mt-4 grid-rows-[1fr] opacity-100"
+            : "grid-rows-[0fr] opacity-0"
+        }`}
+      >
+        <div className="overflow-hidden">
+          <ul className="space-y-3">
+            {course.modules.map((module, index) => (
+              <li
+                key={module}
+                className="flex items-start gap-3 text-xs leading-5 text-slate-600"
+              >
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#eaf8fc] text-[10px] font-bold text-[#078cb8]">
+                  {index + 1}
+                </span>
+                {module}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <button
+        onClick={() => onEnroll(course.title)}
+        className="mt-auto flex w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#16B8E8] hover:text-[#082B59] sm:mt-6"
+      >
+        Enroll in Course <Icon name="arrow" size={16} />
+      </button>
+    </article>
+  );
+}
+
+/* =========================================================
+   MAIN HOME COMPONENT
+   ========================================================= */
+
+export default function Home() {
+  useReveal();
+
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All");
+  const [enrollOpen, setEnrollOpen] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState("");
+  const [developerOpen, setDeveloperOpen] = useState(false);
+  const [slidePaused, setSlidePaused] = useState(false);
+
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+
+  const coursesRef = useRef(null);
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
-    handleScroll();
+    const handleScroll = () => setHeaderScrolled(window.scrollY > 25);
     window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   useEffect(() => {
-    if (paused) return;
-    const timer = window.setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 6000);
-    return () => window.clearInterval(timer);
-  }, [paused]);
+    if (slidePaused) return;
 
-  useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === "Escape") {
-        setActiveCourse(null);
-        setMobileMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, []);
+    const timer = setInterval(() => {
+      setActiveSlide((current) => (current + 1) % HERO_SLIDES.length);
+    }, 6500);
+
+    return () => clearInterval(timer);
+  }, [slidePaused]);
 
   const filteredCourses = useMemo(() => {
-    if (selectedCategory === "All Programs") return COURSES;
-    return COURSES.filter((c) => c.category === selectedCategory);
-  }, [selectedCategory]);
+    return COURSES.filter((course) => {
+      const matchesCategory =
+        category === "All" || course.category === category;
 
-  const activeDoc = useMemo(
-    () => DOCS.find((d) => d.id === activeDocId) || DOCS[0],
-    [activeDocId]
-  );
+      const query = search.trim().toLowerCase();
 
-  const currentSlide = HERO_SLIDES[slideIndex];
+      const matchesSearch =
+        !query ||
+        course.title.toLowerCase().includes(query) ||
+        course.short.toLowerCase().includes(query) ||
+        course.category.toLowerCase().includes(query) ||
+        course.modules.some((module) =>
+          module.toLowerCase().includes(query)
+        );
 
-  const nextSlide = () =>
-    setSlideIndex((prev) => (prev + 1) % HERO_SLIDES.length);
-  const prevSlide = () =>
-    setSlideIndex(
-      (prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length
+      return matchesCategory && matchesSearch;
+    });
+  }, [category, search]);
+
+  const openEnrollment = (course = "") => {
+    setSelectedCourse(course);
+    setEnrollOpen(true);
+  };
+
+  const scrollToCourses = () => {
+    coursesRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const nextSlide = () => {
+    setActiveSlide((current) => (current + 1) % HERO_SLIDES.length);
+  };
+
+  const previousSlide = () => {
+    setActiveSlide(
+      (current) =>
+        (current - 1 + HERO_SLIDES.length) % HERO_SLIDES.length
     );
-
-  const handleTouchStart = (e) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
   };
 
-  const handleTouchEnd = (e) => {
-    if (touchStartX.current === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const diff = touchStartX.current - endX;
-    if (Math.abs(diff) > 45) {
-      if (diff > 0) nextSlide();
-      else prevSlide();
-    }
-    touchStartX.current = null;
-  };
+  const whatsappLink = ACADEMY.whatsapp
+    ? `https://wa.me/${ACADEMY.whatsapp.replace(/\D/g, "")}`
+    : null;
 
-  const handleInquirySubmit = (e) => {
-    e.preventDefault();
-    const cleanDigits = (SITE.whatsappDigits || "").replace(/\D/g, "");
-    const text = [
-      `Assalam-o-Alaikum ${SITE.shortName},`,
-      `Name: ${inquiry.name.trim() || "Student"}`,
-      `Course: ${inquiry.course}`,
-      `Preferred Shift: ${inquiry.shift}`,
-      inquiry.message.trim() ? `Message: ${inquiry.message.trim()}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    if (!cleanDigits || cleanDigits === "923000000000") {
-      setInquiryNotice(
-        "Inquiry prepared! Update SITE.whatsappDigits in Home.jsx with your real WhatsApp number to launch WhatsApp directly."
-      );
-      return;
-    }
-
-    setInquiryNotice("");
-    const url = `https://wa.me/${cleanDigits}?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
-
-  const navItems = [
-    { label: "Home", href: "#top" },
-    { label: "Highlights", href: "#highlights" },
-    { label: "Courses", href: "#courses" },
-    { label: "Documentation", href: "#documentation" },
-    { label: "Faculty", href: "#faculty" },
-    { label: "FAQ", href: "#faq" },
-    { label: "Contact", href: "#contact" },
-  ];
+  const slide = HERO_SLIDES[activeSlide];
 
   return (
-    <div
-      id="top"
-      className="w-full min-h-screen bg-[#050816] text-white overflow-x-hidden antialiased selection:bg-amber-400 selection:text-slate-950"
-    >
+    <div className="oxford-site min-h-screen overflow-hidden bg-[#f6f8fc] text-slate-800">
+      <style>{`
+        html { scroll-behavior: smooth; }
+        .oxford-site {
+          --ox-navy: #082B59;
+          --ox-gold: #F5B91B;
+          --ox-cyan: #16B8E8;
+          font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        .ox-reveal {
+          opacity: 0;
+          transform: translateY(28px) scale(.99);
+          transition:
+            opacity .85s cubic-bezier(.2,.75,.25,1),
+            transform .85s cubic-bezier(.2,.75,.25,1);
+        }
+        .ox-reveal.ox-visible {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+        .ox-modal { animation: oxModal .35s cubic-bezier(.16,1,.3,1); }
+        @keyframes oxModal {
+          from { opacity: 0; transform: translateY(22px) scale(.97); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes oxFloat {
+          0%,100% { transform: translateY(0); }
+          50% { transform: translateY(-12px); }
+        }
+        @keyframes oxPulse {
+          0%,100% { box-shadow: 0 0 0 0 rgba(22,184,232,.25); }
+          50% { box-shadow: 0 0 0 12px rgba(22,184,232,0); }
+        }
+        .ox-float { animation: oxFloat 6s ease-in-out infinite; }
+        .ox-pulse { animation: oxPulse 2.5s infinite; }
+        .ox-slide-image {
+          animation: oxImage .9s cubic-bezier(.2,.75,.25,1);
+        }
+        @keyframes oxImage {
+          from { opacity: .3; transform: scale(1.04); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        .ox-category {
+          scrollbar-width: none;
+        }
+        .ox-category::-webkit-scrollbar { display:none; }
+        .ox-nav-link { position:relative; }
+        .ox-nav-link:after {
+          content:"";
+          position:absolute;
+          bottom:-8px;
+          left:0;
+          width:0;
+          height:2px;
+          background:var(--ox-gold);
+          transition:width .3s ease;
+        }
+        .ox-nav-link:hover:after { width:100%; }
+        .ox-glass {
+          background:rgba(255,255,255,.88);
+          backdrop-filter:blur(22px);
+          -webkit-backdrop-filter:blur(22px);
+        }
+        .ox-grid-pattern {
+          background-image: radial-gradient(rgba(22,184,232,.17) 1px, transparent 1px);
+          background-size:25px 25px;
+        }
+        .ox-gradient-text {
+          background:linear-gradient(100deg,#ffffff 10%,#F5B91B 90%);
+          -webkit-background-clip:text;
+          background-clip:text;
+          color:transparent;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after {
+            scroll-behavior:auto !important;
+            animation-duration:.01ms !important;
+            transition-duration:.01ms !important;
+          }
+          .ox-reveal { opacity:1; transform:none; }
+        }
+      `}</style>
+
+      {/* =====================================================
+          1. HEADER
+      ===================================================== */}
+
       <header
-        className={`sticky top-0 z-40 w-full transition-all duration-300 ${
-          scrolled
-            ? "bg-[#050816]/85 backdrop-blur-2xl border-b border-white/10 shadow-lg shadow-black/30"
-            : "bg-[#050816]/65 backdrop-blur-xl border-b border-white/5"
+        className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
+          headerScrolled
+            ? "ox-glass border-b border-slate-200/80 py-2 shadow-lg shadow-[#082B59]/5"
+            : "bg-[#061e3d]/95 py-3 backdrop-blur-xl"
         }`}
       >
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 lg:h-[72px] flex items-center justify-between gap-3">
-          <a
-            href="#top"
-            className="flex items-center gap-3 min-w-0 group focus:outline-none"
-          >
-            {!logoError ? (
-              <img
-                src={academyLogo}
-                alt={SITE.shortName}
-                onError={() => setLogoError(true)}
-                className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl object-contain bg-white/95 p-1 ring-1 ring-white/20 shrink-0 transition-transform duration-300 group-hover:scale-105"
-              />
-            ) : (
-              <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-bold flex items-center justify-center shrink-0">
-                OA
-              </div>
-            )}
-            <div className="truncate">
-              <div className="text-sm lg:text-[15px] font-semibold tracking-tight text-white truncate">
-                {SITE.shortName}
-              </div>
-              <div className="text-[11px] text-slate-400 truncate">
-                {SITE.city} • {SITE.established}
-              </div>
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
+          {/* Branding */}
+          <a href="#home" className="flex min-w-0 items-center gap-3">
+            <img
+              src={LOGO}
+              alt="Oxford Academy Crest"
+              className="h-11 w-11 shrink-0 rounded-xl object-contain sm:h-14 sm:w-14"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
+            <div className="min-w-0">
+              <p
+                className={`truncate text-sm font-black tracking-tight sm:text-base ${
+                  headerScrolled ? "text-[#082B59]" : "text-white"
+                }`}
+              >
+                OXFORD COMPUTER CENTER
+              </p>
+              <p
+                className={`truncate text-[10px] font-semibold tracking-[.12em] sm:text-xs ${
+                  headerScrolled ? "text-slate-500" : "text-cyan-100"
+                }`}
+              >
+                OXFORD ACADEMY • NUSHKI
+              </p>
             </div>
           </a>
 
-          <nav
-            aria-label="Primary Navigation"
-            className="hidden lg:flex items-center gap-1 xl:gap-2"
-          >
-            {navItems.map((item) => (
+          {/* Desktop navigation */}
+          <nav className="hidden items-center gap-7 xl:flex">
+            {[
+              ["Home", "#home"],
+              ["Labs", "#labs"],
+              ["Courses", "#courses"],
+              ["Admissions & Docs", "#admissions"],
+              ["Contact", "#contact"],
+            ].map(([label, href]) => (
               <a
-                key={item.href}
-                href={item.href}
-                className="px-3 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/5 transition-colors"
+                key={label}
+                href={href}
+                className={`ox-nav-link whitespace-nowrap text-xs font-bold transition ${
+                  headerScrolled
+                    ? "text-[#082B59] hover:text-[#16B8E8]"
+                    : "text-white/85 hover:text-[#F5B91B]"
+                }`}
               >
-                {item.label}
+                {label}
               </a>
             ))}
           </nav>
 
-          <div className="hidden md:flex items-center gap-2.5 shrink-0">
+          {/* Desktop actions */}
+          <div className="hidden items-center gap-2 lg:flex">
             <button
-              type="button"
-              onClick={() => goToAuth("login")}
-              className="px-4 py-2 rounded-full text-sm font-medium text-slate-200 hover:text-white hover:bg-white/10 border border-white/15 transition-all cursor-pointer"
+              onClick={scrollToCourses}
+              aria-label="Search courses"
+              className={`rounded-xl p-2.5 transition ${
+                headerScrolled
+                  ? "text-[#082B59] hover:bg-blue-50"
+                  : "text-white hover:bg-white/10"
+              }`}
             >
-              Log in
+              <Icon name="search" size={19} />
             </button>
+
+            {whatsappLink && (
+              <a
+                href={whatsappLink}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-2 rounded-xl bg-[#16a66a] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#128957]"
+              >
+                WhatsApp
+              </a>
+            )}
+
             <button
-              type="button"
-              onClick={() => goToAuth("signup")}
-              className="px-4 py-2 rounded-full text-sm font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all shadow-sm cursor-pointer"
+              onClick={() => (window.location.href = LOGIN_ROUTE)}
+              className="whitespace-nowrap rounded-xl bg-[#F5B91B] px-5 py-3 text-xs font-black text-[#082B59] shadow-lg shadow-amber-500/15 transition hover:-translate-y-0.5 hover:bg-white"
             >
-              Sign Up
+              Portal Login <span className="ml-1">↗</span>
             </button>
           </div>
 
-          <div className="flex md:hidden items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => goToAuth("login")}
-              className="min-h-[40px] px-3.5 rounded-full text-xs font-semibold bg-amber-400 text-slate-950 active:scale-95 transition cursor-pointer"
-            >
-              Portal
-            </button>
-            <button
-              type="button"
-              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={mobileMenuOpen}
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
-            >
-              {mobileMenuOpen ? "✕" : "☰"}
-            </button>
-          </div>
+          {/* Mobile menu button */}
+          <button
+            onClick={() => setMobileMenu(true)}
+            aria-label="Open navigation menu"
+            className={`rounded-xl p-2.5 xl:hidden ${
+              headerScrolled
+                ? "text-[#082B59] hover:bg-slate-100"
+                : "text-white hover:bg-white/10"
+            }`}
+          >
+            <Icon name="menu" size={24} />
+          </button>
         </div>
-
-        {mobileMenuOpen && (
-          <div className="md:hidden bg-[#070c1f]/98 backdrop-blur-2xl border-t border-white/10 px-4 py-5 space-y-4">
-            <div className="grid grid-cols-2 gap-2">
-              {navItems.map((item) => (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm text-slate-200 flex items-center transition"
-                >
-                  {item.label}
-                </a>
-              ))}
-            </div>
-
-            <div className="pt-2 border-t border-white/10 grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => goToAuth("login")}
-                className="min-h-[46px] rounded-xl border border-white/15 bg-white/5 text-sm font-medium text-white cursor-pointer"
-              >
-                Log in
-              </button>
-              <button
-                type="button"
-                onClick={() => goToAuth("signup")}
-                className="min-h-[46px] rounded-xl bg-amber-400 text-sm font-semibold text-slate-950 cursor-pointer"
-              >
-                Sign Up
-              </button>
-            </div>
-          </div>
-        )}
       </header>
 
-      <section
-        aria-label="Featured Academy Showcase"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className="relative w-full min-h-[82vh] lg:min-h-[88vh] flex items-center overflow-hidden bg-[#050816]"
-      >
-        {!brokenImages[currentSlide.id] ? (
-          <img
-            key={currentSlide.id}
-            src={currentSlide.image}
-            alt={currentSlide.title}
-            onError={() =>
-              setBrokenImages((prev) => ({ ...prev, [currentSlide.id]: true }))
-            }
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-45 oa-ken-burns select-none pointer-events-none"
-          />
-        ) : (
+      {/* Mobile drawer */}
+      {mobileMenu && (
+        <div className="fixed inset-0 z-[80] xl:hidden">
           <div
-            className={`absolute inset-0 bg-gradient-to-br ${currentSlide.fallbackGradient}`}
+            className="absolute inset-0 bg-[#031326]/65 backdrop-blur-sm"
+            onClick={() => setMobileMenu(false)}
           />
-        )}
-
-        <div className="absolute inset-0 bg-gradient-to-t from-[#050816] via-[#050816]/70 to-[#050816]/55 pointer-events-none" />
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-amber-400/10 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-1/4 w-96 h-96 rounded-full bg-sky-400/10 blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 lg:py-20">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            <div className="lg:col-span-7 space-y-5">
-              <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs font-semibold tracking-wider text-amber-300">
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                {currentSlide.badge}
+          <aside className="absolute right-0 top-0 flex h-full w-[min(88%,360px)] flex-col bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-6">
+              <div>
+                <p className="font-black text-[#082B59]">OXFORD ACADEMY</p>
+                <p className="text-xs text-slate-400">Nushki • Est. 2015</p>
               </div>
-
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-[4.25rem] font-bold tracking-[-0.03em] leading-[1.06] text-white">
-                {currentSlide.title}{" "}
-                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-400 to-sky-300">
-                  {currentSlide.highlight}
-                </span>
-              </h1>
-
-              <p className="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
-                {currentSlide.subtitle}
-              </p>
-
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                {currentSlide.primaryCta.href ? (
-                  <a
-                    href={currentSlide.primaryCta.href}
-                    className="min-h-[48px] px-6 py-3 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-sm sm:text-base inline-flex items-center justify-center transition-all"
-                  >
-                    {currentSlide.primaryCta.label}
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => goToAuth(currentSlide.primaryCta.action)}
-                    className="min-h-[48px] px-6 py-3 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-sm sm:text-base inline-flex items-center justify-center transition-all cursor-pointer"
-                  >
-                    {currentSlide.primaryCta.label}
-                  </button>
-                )}
-
-                {currentSlide.secondaryCta.href ? (
-                  <a
-                    href={currentSlide.secondaryCta.href}
-                    className="min-h-[48px] px-6 py-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 text-white font-medium text-sm sm:text-base inline-flex items-center justify-center backdrop-blur-md transition-all"
-                  >
-                    {currentSlide.secondaryCta.label}
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => goToAuth(currentSlide.secondaryCta.action)}
-                    className="min-h-[48px] px-6 py-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 text-white font-medium text-sm sm:text-base inline-flex items-center justify-center backdrop-blur-md transition-all cursor-pointer"
-                  >
-                    {currentSlide.secondaryCta.label}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="lg:col-span-5">
-              <div className="rounded-3xl bg-slate-950/75 backdrop-blur-2xl border border-white/15 p-6 sm:p-7 shadow-2xl space-y-5">
-                <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-4">
-                  <span className="text-xs font-bold tracking-widest text-amber-400">
-                    {currentSlide.posterTag}
-                  </span>
-                  <span className="text-xs font-mono text-slate-400">
-                    0{slideIndex + 1} / 0{HERO_SLIDES.length}
-                  </span>
-                </div>
-
-                <div className="space-y-1">
-                  <p className="text-xs uppercase tracking-wider text-sky-300 font-medium">
-                    {SITE.name}
-                  </p>
-                  <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                    Practical Skills. Real Confidence.
-                  </h2>
-                </div>
-
-                <div className="space-y-3">
-                  {currentSlide.metrics.map((m) => (
-                    <div
-                      key={m.label}
-                      className="flex items-center justify-between gap-3 rounded-2xl bg-white/5 border border-white/10 px-4 py-3"
-                    >
-                      <span className="text-xs sm:text-sm text-slate-300">
-                        {m.label}
-                      </span>
-                      <span className="text-xs sm:text-sm font-semibold text-amber-300 text-right">
-                        {m.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-1 flex items-center justify-between text-xs text-slate-400">
-                  <span>
-                    {SITE.city}, {SITE.province}
-                  </span>
-                  <span>{SITE.hours}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              {HERO_SLIDES.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-label={`Show slide ${idx + 1}: ${s.title}`}
-                  onClick={() => setSlideIndex(idx)}
-                  className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
-                    idx === slideIndex
-                      ? "w-9 bg-amber-400"
-                      : "w-2.5 bg-white/30 hover:bg-white/55"
-                  }`}
-                />
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2">
               <button
-                type="button"
-                aria-label="Previous slide"
-                onClick={prevSlide}
-                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center transition cursor-pointer"
+                onClick={() => setMobileMenu(false)}
+                className="rounded-full bg-slate-100 p-2"
+                aria-label="Close menu"
               >
-                ←
-              </button>
-              <button
-                type="button"
-                aria-label="Next slide"
-                onClick={nextSlide}
-                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center transition cursor-pointer"
-              >
-                →
+                <Icon name="close" />
               </button>
             </div>
-          </div>
-        </div>
 
-        <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10">
-          <div
-            key={`${slideIndex}-${paused}`}
-            className="h-full bg-amber-400 oa-progress-bar"
-            style={{ animationPlayState: paused ? "paused" : "running" }}
-          />
-        </div>
-      </section>
-
-      <section
-        id="highlights"
-        className="w-full bg-slate-50 text-slate-950 py-16 lg:py-24 border-t border-slate-200/80"
-      >
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-          <Reveal className="max-w-3xl mb-10 lg:mb-14">
-            <p className="text-xs font-bold tracking-widest uppercase text-amber-600 mb-2">
-              Why Oxford Academy Nushki
-            </p>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.03em] text-slate-950">
-              Built for serious learning and modern digital skills.
-            </h2>
-          </Reveal>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 lg:gap-6">
-            {BENTO_ITEMS.map((item, index) => (
-              <Reveal
-                key={item.id}
-                delay={index * 70}
-                className={`${item.span} rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-transform duration-300 hover:-translate-y-1 ${
-                  item.dark
-                    ? "bg-[#070d1f] text-white border border-slate-800"
-                    : "bg-white text-slate-950 border border-slate-200/90 shadow-sm"
-                }`}
-              >
-                <div className="space-y-3">
-                  <span
-                    className={`inline-block text-[11px] font-bold tracking-wider uppercase px-3 py-1 rounded-full ${
-                      item.dark
-                        ? "bg-amber-400/15 text-amber-300"
-                        : "bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    {item.tag}
-                  </span>
-                  <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
-                    {item.title}
-                  </h3>
-                  <p
-                    className={`text-sm sm:text-base leading-relaxed ${
-                      item.dark ? "text-slate-300" : "text-slate-600"
-                    }`}
-                  >
-                    {item.description}
-                  </p>
-                </div>
-
-                <div
-                  className={`mt-6 pt-4 border-t flex items-baseline justify-between gap-2 ${
-                    item.dark ? "border-white/10" : "border-slate-100"
-                  }`}
+            <nav className="mt-8 flex flex-col gap-2">
+              {[
+                ["Home", "#home"],
+                ["Labs", "#labs"],
+                ["Courses", "#courses"],
+                ["Admissions & Documents", "#admissions"],
+                ["Contact", "#contact"],
+              ].map(([label, href]) => (
+                <a
+                  key={label}
+                  href={href}
+                  onClick={() => setMobileMenu(false)}
+                  className="rounded-xl px-4 py-4 text-sm font-bold text-[#082B59] transition hover:bg-blue-50"
                 >
-                  <span
-                    className={`text-2xl sm:text-3xl font-bold tracking-tight ${
-                      item.dark ? "text-amber-400" : "text-slate-950"
-                    }`}
-                  >
-                    {item.stat}
-                  </span>
-                  <span
-                    className={`text-xs sm:text-sm ${
-                      item.dark ? "text-slate-400" : "text-slate-500"
-                    }`}
-                  >
-                    {item.statLabel}
-                  </span>
-                </div>
-              </Reveal>
+                  {label}
+                </a>
+              ))}
+            </nav>
+
+            <div className="mt-auto space-y-3 border-t border-slate-100 pt-6">
+              {whatsappLink && (
+                <a
+                  href={whatsappLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex justify-center rounded-xl bg-emerald-600 py-3.5 font-bold text-white"
+                >
+                  Contact on WhatsApp
+                </a>
+              )}
+              <button
+                onClick={() => (window.location.href = LOGIN_ROUTE)}
+                className="w-full rounded-xl bg-[#082B59] py-4 font-bold text-white"
+              >
+                Portal Login ↗
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* =====================================================
+          2. HERO / COMPUTER LAB SLIDER
+      ===================================================== */}
+
+      <section id="home" className="relative min-h-[720px] bg-[#061e3d] pt-20">
+        <div className="absolute inset-0 overflow-hidden">
+          {HERO_SLIDES.map((item, index) => (
+            <div
+              key={item.title}
+              className={`absolute inset-0 transition-opacity duration-[1200ms] ${
+                activeSlide === index ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              <img
+                key={item.image}
+                src={item.image}
+                alt={`Oxford Academy learning environment ${index + 1}`}
+                className={`h-full w-full object-cover ${
+                  activeSlide === index ? "ox-slide-image" : ""
+                }`}
+              />
+            </div>
+          ))}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#04172f]/95 via-[#082B59]/80 to-[#082B59]/30" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#061e3d] via-transparent to-[#061e3d]/30" />
+          <div className="absolute inset-0 ox-grid-pattern opacity-30" />
+        </div>
+
+        <div className="relative mx-auto flex min-h-[650px] max-w-[1440px] items-center px-5 pb-20 pt-20 sm:px-10 lg:px-16">
+          <div className="max-w-3xl">
+            <div className="mb-7 inline-flex items-center gap-3 rounded-full border border-white/20 bg-white/10 px-4 py-2.5 backdrop-blur-lg">
+              <span className="h-2 w-2 rounded-full bg-[#F5B91B] shadow-[0_0_12px_#F5B91B]" />
+              <span className="text-[10px] font-black uppercase tracking-[.2em] text-cyan-100 sm:text-xs">
+                {slide.eyebrow}
+              </span>
+            </div>
+
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <span className="text-2xl text-[#F5B91B] sm:text-3xl">
+                {ACADEMY.motto}
+              </span>
+              <span className="h-px w-12 bg-white/40" />
+              <span className="text-xs font-bold uppercase tracking-[.22em] text-white/70">
+                Established {ACADEMY.established}
+              </span>
+            </div>
+
+            <h1 className="max-w-4xl text-4xl font-black leading-[1.12] tracking-tight text-white sm:text-5xl md:text-6xl lg:text-[76px]">
+              {slide.title.split(" ").slice(0, -2).join(" ")}{" "}
+              <span className="ox-gradient-text">
+                {slide.title.split(" ").slice(-2).join(" ")}
+              </span>
+            </h1>
+
+            <p className="mt-7 max-w-xl text-sm leading-8 text-slate-200 sm:text-base sm:leading-9">
+              {slide.description}
+            </p>
+
+            <p className="mt-4 text-sm font-bold tracking-wide text-[#F5B91B]">
+              {slide.accent}
+            </p>
+
+            <div className="mt-9 flex flex-wrap gap-3">
+              <button
+                onClick={() => openEnrollment("")}
+                className="group flex items-center gap-3 rounded-xl bg-[#F5B91B] px-7 py-4 text-sm font-black text-[#082B59] shadow-xl shadow-amber-500/20 transition duration-300 hover:-translate-y-1 hover:bg-white"
+              >
+                Enroll Now
+                <Icon
+                  name="arrow"
+                  size={18}
+                  className="transition-transform group-hover:translate-x-1"
+                />
+              </button>
+
+              <a
+                href="#courses"
+                className="flex items-center gap-3 rounded-xl border border-white/30 bg-white/10 px-7 py-4 text-sm font-bold text-white backdrop-blur-md transition hover:border-[#16B8E8] hover:bg-[#16B8E8]/20"
+              >
+                Explore Courses
+                <Icon name="right" size={17} />
+              </a>
+            </div>
+
+            <div className="mt-12 flex flex-wrap items-center gap-6 border-t border-white/15 pt-7">
+              <div>
+                <p className="text-2xl font-black text-white">2015</p>
+                <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                  Established
+                </p>
+              </div>
+              <div className="h-10 w-px bg-white/20" />
+              <div>
+                <p className="text-2xl font-black text-white">Practical</p>
+                <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                  Skill-Based Learning
+                </p>
+              </div>
+              <div className="h-10 w-px bg-white/20" />
+              <div>
+                <p className="text-2xl font-black text-white">Nushki</p>
+                <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                  Our Campus
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Slider controls */}
+        <div
+          className="absolute bottom-9 right-5 z-10 flex items-center gap-3 sm:right-12 lg:right-16"
+          onMouseEnter={() => setSlidePaused(true)}
+          onMouseLeave={() => setSlidePaused(false)}
+        >
+          <button
+            onClick={previousSlide}
+            aria-label="Previous slide"
+            className="rounded-full border border-white/30 bg-white/10 p-3 text-white backdrop-blur-lg transition hover:bg-white hover:text-[#082B59]"
+          >
+            <span className="text-xl">←</span>
+          </button>
+
+          <div className="flex items-center gap-2">
+            {HERO_SLIDES.map((item, index) => (
+              <button
+                key={item.title}
+                onClick={() => setActiveSlide(index)}
+                aria-label={`Go to slide ${index + 1}`}
+                className={`h-2 rounded-full transition-all duration-500 ${
+                  activeSlide === index
+                    ? "w-9 bg-[#F5B91B]"
+                    : "w-2 bg-white/60 hover:bg-white"
+                }`}
+              />
             ))}
           </div>
+
+          <button
+            onClick={nextSlide}
+            aria-label="Next slide"
+            className="rounded-full border border-white/30 bg-white/10 p-3 text-white backdrop-blur-lg transition hover:bg-white hover:text-[#082B59]"
+          >
+            <span className="text-xl">→</span>
+          </button>
         </div>
       </section>
 
-      <section
-        id="courses"
-        className="w-full bg-white text-slate-950 py-16 lg:py-24"
-      >
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
-            <Reveal className="max-w-2xl">
-              <p className="text-xs font-bold tracking-widest uppercase text-amber-600 mb-2">
-                Academic & Technical Programs
-              </p>
-              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.03em] text-slate-950">
-                Courses designed for practical mastery.
-              </h2>
-            </Reveal>
+      {/* =====================================================
+          INTRODUCTION / HIGHLIGHT STRIP
+      ===================================================== */}
 
-            <div className="flex items-center gap-2 overflow-x-auto oa-no-scrollbar pb-1">
-              {CATEGORIES.map((cat) => {
-                const active = selectedCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`min-h-[42px] px-4 py-2 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer ${
-                      active
-                        ? "bg-slate-950 text-white"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
+      <section className="relative z-10 mx-auto -mt-1 max-w-[1440px] px-5 sm:px-10 lg:px-16">
+        <div className="grid overflow-hidden rounded-[25px] bg-[#082B59] shadow-2xl shadow-[#082B59]/15 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["laptop", "Modern Learning", "Practical computer education"],
+            ["graduation", "Skill Development", "Learn useful digital skills"],
+            ["users", "Expert Guidance", "Guided learning environment"],
+            ["globe", "Digital Future", "Build your technology journey"],
+          ].map(([icon, title, description], index) => (
+            <div
+              key={title}
+              className={`flex items-center gap-4 px-6 py-7 ${
+                index !== 3 ? "lg:border-r lg:border-white/10" : ""
+              }`}
+            >
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#F5B91B]">
+                <Icon name={icon} size={24} />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-white">{title}</h3>
+                <p className="mt-1 text-xs leading-5 text-blue-100/65">
+                  {description}
+                </p>
+              </div>
             </div>
-          </div>
+          ))}
+        </div>
+      </section>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            {filteredCourses.map((course, idx) => (
-              <Reveal
-                key={course.id}
-                delay={idx * 60}
-                className="rounded-3xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:shadow-xl hover:shadow-slate-900/5 transition-all duration-300 p-6 sm:p-7 flex flex-col justify-between"
-              >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
-                      {course.category}
+      {/* =====================================================
+          LABS / LEARNING ENVIRONMENT
+      ===================================================== */}
+
+      <section id="labs" className="relative py-24 sm:py-32">
+        <div className="absolute right-0 top-0 h-96 w-96 rounded-full bg-cyan-100/40 blur-[100px]" />
+
+        <div className="relative mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-16">
+          <div className="grid items-center gap-12 lg:grid-cols-[.9fr_1.1fr]">
+            <div className="ox-reveal">
+              <span className="text-xs font-black uppercase tracking-[.22em] text-[#16B8E8]">
+                THE LEARNING EXPERIENCE
+              </span>
+              <h2 className="mt-5 text-3xl font-black leading-tight tracking-tight text-[#082B59] sm:text-4xl lg:text-5xl">
+                Learn in an Environment Built for{" "}
+                <span className="text-[#16B8E8]">Growth.</span>
+              </h2>
+              <p className="mt-6 text-sm leading-8 text-slate-500 sm:text-base">
+                At Oxford Computer Center & Oxford Academy, learning goes
+                beyond textbooks. Our focus is on understanding technology,
+                developing practical skills, and preparing students to use
+                computers confidently.
+              </p>
+
+              <div className="mt-8 space-y-5">
+                {[
+                  "Hands-on computer practice",
+                  "Guided learning and practical assignments",
+                  "Supportive learning environment",
+                  "Focus on real-world digital skills",
+                ].map((item) => (
+                  <div key={item} className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-100 text-[#079bc8]">
+                      <Icon name="check" size={16} />
                     </span>
-                    <span className="text-xs font-medium text-slate-500">
-                      {course.duration}
+                    <span className="text-sm font-semibold text-slate-700">
+                      {item}
                     </span>
                   </div>
-
-                  <h3 className="text-xl font-bold text-slate-950 tracking-tight">
-                    {course.title}
-                  </h3>
-
-                  <p className="text-sm text-slate-600 leading-relaxed">
-                    {course.summary}
-                  </p>
-
-                  <ul className="space-y-2 pt-1">
-                    {course.modules.slice(0, 3).map((mod) => (
-                      <li
-                        key={mod}
-                        className="text-xs sm:text-sm text-slate-700 flex items-start gap-2"
-                      >
-                        <span className="text-amber-600 font-bold mt-0.5">
-                          •
-                        </span>
-                        <span>{mod}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-slate-200/80 flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-500">
-                    Shift:{" "}
-                    <strong className="text-slate-800">{course.shift}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveCourse(course)}
-                    className="min-h-[40px] px-4 py-2 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium transition cursor-pointer"
-                  >
-                    Syllabus & Enroll
-                  </button>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section
-        id="documentation"
-        className="w-full bg-[#060b19] text-white py-16 lg:py-24 border-t border-white/10"
-      >
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-          <Reveal className="max-w-3xl mb-10 lg:mb-12">
-            <p className="text-xs font-bold tracking-widest uppercase text-amber-400 mb-2">
-              Official Academy Documentation
-            </p>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.03em]">
-              Policies, guidelines & institutional overview.
-            </h2>
-          </Reveal>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-            <div className="lg:col-span-4 flex lg:flex-col gap-2 overflow-x-auto oa-no-scrollbar pb-1">
-              {DOCS.map((doc) => {
-                const isSelected = doc.id === activeDoc.id;
-                return (
-                  <button
-                    key={doc.id}
-                    type="button"
-                    onClick={() => setActiveDocId(doc.id)}
-                    className={`min-h-[46px] px-4 py-3 rounded-2xl text-left text-sm font-medium whitespace-nowrap lg:whitespace-normal transition cursor-pointer ${
-                      isSelected
-                        ? "bg-amber-400 text-slate-950 font-semibold"
-                        : "bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10"
-                    }`}
-                  >
-                    {doc.tab}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="lg:col-span-8 rounded-3xl bg-white/[0.04] border border-white/10 p-6 sm:p-8 lg:p-10 space-y-5">
-              <div className="space-y-1.5 border-b border-white/10 pb-4">
-                <p className="text-xs font-mono text-amber-300">
-                  {activeDoc.meta}
-                </p>
-                <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                  {activeDoc.heading}
-                </h3>
-              </div>
-
-              <div className="space-y-4 text-slate-300 text-sm sm:text-base leading-relaxed">
-                {activeDoc.paragraphs.map((p) => (
-                  <p key={p}>{p}</p>
                 ))}
               </div>
 
-              <div className="pt-2 space-y-2.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Key Guidelines
-                </h4>
-                <ul className="space-y-2">
-                  {activeDoc.points.map((pt) => (
-                    <li
-                      key={pt}
-                      className="flex items-start gap-2.5 text-sm text-slate-200 bg-white/5 rounded-xl px-4 py-3 border border-white/5"
-                    >
-                      <span className="text-amber-400 font-bold">✓</span>
-                      <span>{pt}</span>
-                    </li>
-                  ))}
-                </ul>
+              <a
+                href="#courses"
+                className="mt-9 inline-flex items-center gap-3 rounded-xl bg-[#082B59] px-6 py-4 text-sm font-bold text-white transition hover:bg-[#16B8E8] hover:text-[#082B59]"
+              >
+                Discover Our Courses
+                <Icon name="arrow" size={17} />
+              </a>
+            </div>
+
+            <div className="ox-reveal relative">
+              <div className="absolute -right-5 -top-5 h-36 w-36 rounded-full border-[20px] border-[#F5B91B]/20" />
+              <div className="relative grid grid-cols-2 gap-4">
+                <div className="ox-float overflow-hidden rounded-[25px]">
+                  <img
+                    src="https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=800&q=80"
+                    alt="Computer workstation"
+                    className="h-64 w-full object-cover sm:h-80"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="mt-12 overflow-hidden rounded-[25px]">
+                  <img
+                    src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&q=80"
+                    alt="Students learning technology"
+                    className="h-64 w-full object-cover sm:h-80"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="absolute bottom-5 left-1/2 w-[85%] -translate-x-1/2 rounded-2xl border border-white/40 bg-white/90 p-5 shadow-2xl backdrop-blur-xl sm:bottom-10">
+                  <p className="text-xs font-bold uppercase tracking-widest text-[#16B8E8]">
+                    OUR PHILOSOPHY
+                  </p>
+                  <p className="mt-2 text-lg font-black text-[#082B59]">
+                    Learn Today. Lead Tomorrow.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section
-        id="faculty"
-        className="w-full bg-slate-50 text-slate-950 py-16 lg:py-24"
-      >
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-          <Reveal className="max-w-2xl mb-10">
-            <p className="text-xs font-bold tracking-widest uppercase text-amber-600 mb-2">
-              Leadership & Faculty
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em]">
-              Guided by experienced leadership and instruction.
-            </h2>
-          </Reveal>
+      {/* =====================================================
+          3. COURSES
+      ===================================================== */}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {LEADERSHIP.map((person, idx) => (
-              <Reveal
-                key={person.name}
-                delay={idx * 80}
-                className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-4"
+      <section
+        id="courses"
+        ref={coursesRef}
+        className="relative bg-white py-24 sm:py-28"
+      >
+        <div className="absolute inset-0 ox-grid-pattern opacity-[.15]" />
+
+        <div className="relative mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-16">
+          <div className="ox-reveal mx-auto max-w-2xl text-center">
+            <span className="text-xs font-black uppercase tracking-[.22em] text-[#16B8E8]">
+              EXPLORE YOUR POSSIBILITIES
+            </span>
+            <h2 className="mt-4 text-3xl font-black tracking-tight text-[#082B59] sm:text-5xl">
+              Courses That Build Your <span className="text-[#16B8E8]">Future.</span>
+            </h2>
+            <p className="mt-5 text-sm leading-7 text-slate-500 sm:text-base">
+              Discover practical courses designed to help you develop
+              confidence, creativity, and modern computer skills.
+            </p>
+          </div>
+
+          {/* Search and category filters */}
+          <div className="ox-reveal mt-12">
+            <div className="mx-auto flex max-w-2xl items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_10px_40px_rgba(8,43,89,.06)] focus-within:border-[#16B8E8] focus-within:ring-4 focus-within:ring-[#16B8E8]/10">
+              <Icon name="search" size={21} className="ml-3 text-[#16B8E8]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search courses, skills or modules..."
+                className="w-full bg-transparent py-2 text-sm outline-none placeholder:text-slate-400"
+                aria-label="Search courses"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch("")}
+                  className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-500"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <div className="ox-category mt-7 flex gap-2 overflow-x-auto pb-3 md:flex-wrap md:justify-center">
+              {CATEGORIES.map((item) => (
+                <button
+                  key={item}
+                  onClick={() => setCategory(item)}
+                  className={`shrink-0 rounded-full px-5 py-3 text-xs font-bold transition duration-300 ${
+                    category === item
+                      ? "bg-[#082B59] text-white shadow-lg shadow-[#082B59]/20"
+                      : "border border-slate-200 bg-white text-slate-500 hover:border-[#16B8E8] hover:text-[#082B59]"
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Course grid */}
+          <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+            {filteredCourses.map((course) => (
+              <div className="ox-reveal h-full" key={course.id}>
+                <CourseCard course={course} onEnroll={openEnrollment} />
+              </div>
+            ))}
+          </div>
+
+          {filteredCourses.length === 0 && (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 py-16 text-center">
+              <span className="text-4xl">🔎</span>
+              <h3 className="mt-4 font-black text-[#082B59]">
+                No courses found
+              </h3>
+              <p className="mt-2 text-sm text-slate-500">
+                Try another search term or select a different category.
+              </p>
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setCategory("All");
+                }}
+                className="mt-5 font-bold text-[#16B8E8]"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold tracking-wider px-3 py-1 rounded-full bg-slate-950 text-amber-400">
-                    {person.badge}
-                  </span>
-                  <span className="text-xs text-slate-500">{SITE.city}</span>
+                Reset Filters
+              </button>
+            </div>
+          )}
+
+          <div className="ox-reveal mt-14 overflow-hidden rounded-[25px] bg-[#082B59] p-7 sm:p-10">
+            <div className="relative flex flex-col items-start justify-between gap-7 sm:flex-row sm:items-center">
+              <div className="absolute -right-10 -top-20 h-64 w-64 rounded-full border-[35px] border-white/5" />
+              <div className="relative">
+                <p className="text-xs font-black uppercase tracking-[.2em] text-[#F5B91B]">
+                  READY TO BEGIN?
+                </p>
+                <h3 className="mt-3 text-2xl font-black text-white sm:text-3xl">
+                  Your Learning Journey Starts Here.
+                </h3>
+                <p className="mt-3 text-sm text-blue-100/70">
+                  Choose a course and take your first step towards new skills.
+                </p>
+              </div>
+              <button
+                onClick={() => openEnrollment("")}
+                className="relative flex shrink-0 items-center gap-3 rounded-xl bg-[#F5B91B] px-7 py-4 text-sm font-black text-[#082B59] transition hover:-translate-y-1 hover:bg-white"
+              >
+                Apply for Admission
+                <Icon name="arrow" size={17} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================
+          4. ADMISSIONS & DOCUMENTATION
+      ===================================================== */}
+
+      <section
+        id="admissions"
+        className="relative overflow-hidden bg-[#071f40] py-24 text-white sm:py-28"
+      >
+        <div className="absolute -left-48 top-0 h-96 w-96 rounded-full bg-[#16B8E8]/10 blur-[100px]" />
+        <div className="absolute -right-48 bottom-0 h-96 w-96 rounded-full bg-[#F5B91B]/10 blur-[100px]" />
+
+        <div className="relative mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-16">
+          <div className="ox-reveal max-w-2xl">
+            <span className="text-xs font-black uppercase tracking-[.22em] text-[#F5B91B]">
+              JOIN OXFORD ACADEMY
+            </span>
+            <h2 className="mt-4 text-3xl font-black tracking-tight sm:text-5xl">
+              Admission Made <span className="text-[#16B8E8]">Simple.</span>
+            </h2>
+            <p className="mt-5 text-sm leading-8 text-blue-100/65">
+              Get ready to start your learning journey. Prepare the required
+              documents and follow the admission process below.
+            </p>
+          </div>
+
+          <div className="mt-14 grid gap-10 lg:grid-cols-2">
+            {/* Documents */}
+            <div className="ox-reveal rounded-[25px] border border-white/10 bg-white/[.055] p-7 backdrop-blur-xl sm:p-9">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F5B91B]/15 text-[#F5B91B]">
+                  <Icon name="graduation" size={25} />
                 </div>
                 <div>
-                  <h3 className="text-2xl font-bold text-slate-950">
-                    {person.name}
-                  </h3>
-                  <p className="text-sm font-medium text-amber-700">
-                    {person.role}
+                  <h3 className="text-xl font-black">Required Documents</h3>
+                  <p className="mt-1 text-xs text-blue-100/55">
+                    Keep these documents ready for admission.
                   </p>
                 </div>
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                  {person.bio}
+              </div>
+
+              <div className="mt-8 space-y-5">
+                {[
+                  ["CNIC / B-Form", "A copy of the student's CNIC or B-Form."],
+                  ["Passport Size Photographs", "Recent photographs for student records."],
+                  ["Academic Certificates", "Previous academic certificates or DMCs."],
+                  ["Admission Application", "Completed student admission information."],
+                ].map(([title, description], index) => (
+                  <div key={title} className="flex items-start gap-4">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#16B8E8]/15 text-sm font-black text-[#16B8E8]">
+                      0{index + 1}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-extrabold">{title}</h4>
+                      <p className="mt-1 text-xs leading-6 text-blue-100/55">
+                        {description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-8 rounded-xl border border-[#F5B91B]/20 bg-[#F5B91B]/10 p-4">
+                <p className="text-xs leading-6 text-amber-100">
+                  Please confirm the exact document requirements with the
+                  academy before submitting your application.
                 </p>
-              </Reveal>
+              </div>
+            </div>
+
+            {/* Admission process */}
+            <div className="ox-reveal rounded-[25px] border border-white/10 bg-white/[.055] p-7 backdrop-blur-xl sm:p-9">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#16B8E8]/15 text-[#16B8E8]">
+                  <Icon name="calendar" size={25} />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black">Admission Process</h3>
+                  <p className="mt-1 text-xs text-blue-100/55">
+                    Understand how your application progresses.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-9 space-y-0">
+                {[
+                  {
+                    number: "01",
+                    title: "New Application",
+                    description:
+                      "Student submits admission details and required documents.",
+                    color: "bg-[#16B8E8]",
+                  },
+                  {
+                    number: "02",
+                    title: "Under Review",
+                    description:
+                      "Academy staff checks the submitted information.",
+                    color: "bg-[#F5B91B]",
+                  },
+                  {
+                    number: "03",
+                    title: "Approved",
+                    description:
+                      "Admission is confirmed by the academy.",
+                    color: "bg-emerald-400",
+                  },
+                ].map((step, index) => (
+                  <div key={step.number} className="relative flex gap-5 pb-9 last:pb-0">
+                    <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-sm font-black text-white">
+                      {step.number}
+                    </div>
+                    {index !== 2 && (
+                      <div className="absolute left-[21px] top-12 h-[calc(100%-35px)] w-px bg-white/15" />
+                    )}
+                    <div className="pt-1">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <h4 className="text-base font-extrabold">
+                          {step.title}
+                        </h4>
+                        <span
+                          className={`h-2 w-2 rounded-full ${step.color}`}
+                        />
+                      </div>
+                      <p className="mt-2 text-xs leading-6 text-blue-100/55">
+                        {step.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                onClick={() => openEnrollment("")}
+                className="mt-9 flex w-full items-center justify-center gap-3 rounded-xl bg-[#F5B91B] py-4 text-sm font-black text-[#082B59] transition hover:bg-white"
+              >
+                Start Your Application
+                <Icon name="arrow" size={17} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================
+          ACADEMY STRENGTHS
+      ===================================================== */}
+
+      <section className="bg-[#f6f8fc] py-24 sm:py-28">
+        <div className="mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-16">
+          <div className="ox-reveal mx-auto max-w-2xl text-center">
+            <span className="text-xs font-black uppercase tracking-[.22em] text-[#16B8E8]">
+              WHY OXFORD ACADEMY
+            </span>
+            <h2 className="mt-4 text-3xl font-black tracking-tight text-[#082B59] sm:text-5xl">
+              Learning With a <span className="text-[#16B8E8]">Purpose.</span>
+            </h2>
+          </div>
+
+          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {
+                icon: "laptop",
+                title: "Hands-On Lab Workstations",
+                text: "Emphasis on practical computer usage and guided hands-on learning.",
+              },
+              {
+                icon: "graduation",
+                title: "Experienced Trainers",
+                text: "Learn through guidance, structured lessons, and practical exercises.",
+              },
+              {
+                icon: "check",
+                title: "Certificate Opportunities",
+                text: "Certificate arrangements according to the academy's course and assessment policy.",
+              },
+              {
+                icon: "calendar",
+                title: "Flexible Batch Timings",
+                text: "Morning and evening batch options, subject to availability.",
+              },
+              {
+                icon: "users",
+                title: "Student-Focused Learning",
+                text: "A supportive environment focused on skill development and progress.",
+              },
+              {
+                icon: "location",
+                title: "Nushki Campus",
+                text: "A local learning destination for students interested in computer education.",
+              },
+            ].map((item) => (
+              <article
+                key={item.title}
+                className="ox-reveal group rounded-[23px] border border-slate-200/70 bg-white p-7 transition duration-500 hover:-translate-y-2 hover:shadow-xl hover:shadow-[#082B59]/10"
+              >
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#eaf7fc] text-[#079bc8] transition group-hover:bg-[#082B59] group-hover:text-[#F5B91B]">
+                  <Icon name={item.icon} size={25} />
+                </div>
+                <h3 className="mt-6 text-lg font-extrabold text-[#082B59]">
+                  {item.title}
+                </h3>
+                <p className="mt-3 text-sm leading-7 text-slate-500">
+                  {item.text}
+                </p>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      <section
-        id="faq"
-        className="w-full bg-white text-slate-950 py-16 lg:py-24 border-t border-slate-200/80"
-      >
-        <div className="w-full max-w-4xl mx-auto px-4 sm:px-6">
-          <Reveal className="text-center mb-10">
-            <p className="text-xs font-bold tracking-widest uppercase text-amber-600 mb-2">
-              Frequently Asked Questions
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em]">
-              Answers to common student questions.
-            </h2>
-          </Reveal>
+      {/* =====================================================
+          5. CONTACT / CTA
+      ===================================================== */}
 
-          <div className="space-y-3">
-            {FAQS.map((item, idx) => {
-              const open = openFaqIndex === idx;
-              return (
-                <div
-                  key={item.q}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden"
+      <section id="contact" className="relative overflow-hidden bg-white py-24">
+        <div className="mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-16">
+          <div className="ox-reveal relative overflow-hidden rounded-[30px] bg-[#082B59] px-7 py-14 sm:px-12 lg:px-16">
+            <div className="absolute -right-20 -top-40 h-96 w-96 rounded-full border-[50px] border-white/5" />
+            <div className="absolute -bottom-32 -left-24 h-80 w-80 rounded-full bg-[#16B8E8]/10 blur-[70px]" />
+
+            <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_auto]">
+              <div>
+                <span className="text-xs font-black uppercase tracking-[.2em] text-[#F5B91B]">
+                  LET'S CONNECT
+                </span>
+                <h2 className="mt-4 max-w-2xl text-3xl font-black leading-tight text-white sm:text-5xl">
+                  Ready to Take the Next Step?
+                </h2>
+                <p className="mt-5 max-w-xl text-sm leading-8 text-blue-100/70">
+                  Visit Oxford Computer Center & Oxford Academy Nushki and
+                  explore opportunities to learn, grow, and excel.
+                </p>
+              </div>
+
+              <div className="relative flex flex-wrap gap-3 lg:flex-col">
+                <button
+                  onClick={() => openEnrollment("")}
+                  className="rounded-xl bg-[#F5B91B] px-7 py-4 text-sm font-black text-[#082B59] transition hover:bg-white"
                 >
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setOpenFaqIndex(open ? -1 : idx)}
-                    className="w-full min-h-[54px] px-5 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-slate-950 cursor-pointer"
+                  Enroll Now ↗
+                </button>
+                {whatsappLink && (
+                  <a
+                    href={whatsappLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-xl border border-white/30 px-7 py-4 text-center text-sm font-bold text-white transition hover:bg-white/10"
                   >
-                    <span>{item.q}</span>
-                    <span className="text-lg font-normal text-slate-500 shrink-0">
-                      {open ? "−" : "+"}
-                    </span>
-                  </button>
-                  {open && (
-                    <div className="px-5 pb-5 text-sm text-slate-600 leading-relaxed border-t border-slate-200/60 pt-3 bg-white">
-                      {item.a}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                    WhatsApp Us
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <footer
-        id="contact"
-        className="w-full bg-[#050816] text-white pt-16 lg:pt-20 pb-10 border-t border-white/10"
-      >
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-14 border-b border-white/10">
-            <div className="lg:col-span-6 space-y-6">
+      {/* =====================================================
+          FOOTER
+      ===================================================== */}
+
+      <footer className="bg-[#04172f] text-white">
+        <div className="mx-auto max-w-[1440px] px-5 pb-8 pt-16 sm:px-10 lg:px-16">
+          <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
+            {/* Brand */}
+            <div>
               <div className="flex items-center gap-3">
-                {!logoError ? (
-                  <img
-                    src={academyLogo}
-                    alt={SITE.shortName}
-                    className="w-10 h-10 rounded-xl object-contain bg-white p-1"
-                  />
-                ) : (
-                  <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 font-bold flex items-center justify-center">
-                    OA
-                  </div>
-                )}
+                <img
+                  src={LOGO}
+                  alt="Oxford Academy logo"
+                  className="h-14 w-14 rounded-xl object-contain"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
                 <div>
-                  <div className="font-bold text-lg">{SITE.shortName}</div>
-                  <div className="text-xs text-slate-400">
-                    {SITE.established} • {SITE.city}, {SITE.province}
-                  </div>
+                  <h3 className="text-sm font-black tracking-wide">
+                    OXFORD COMPUTER CENTER
+                  </h3>
+                  <p className="mt-1 text-[10px] font-bold tracking-widest text-cyan-200">
+                    OXFORD ACADEMY NUSHKI
+                  </p>
                 </div>
               </div>
 
-              <p className="text-sm text-slate-300 max-w-lg leading-relaxed">
-                {SITE.name} — empowering students in {SITE.city} with practical
-                computer lab training, modern digital skills, and role-based
-                portal access.
+              <p className="mt-6 max-w-sm text-sm leading-7 text-blue-100/55">
+                Empowering learners through computer education, creative
+                technology, and practical digital skills since 2015.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
-                  <div className="text-xs text-slate-400">Campus Address</div>
-                  <div className="font-medium text-white mt-1">
-                    {SITE.address}
-                  </div>
-                </div>
-                <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
-                  <div className="text-xs text-slate-400">Hours & Contact</div>
-                  <div className="font-medium text-white mt-1">{SITE.hours}</div>
-                  <div className="text-xs text-amber-300 mt-1">
-                    {SITE.phoneDisplay}
-                  </div>
-                </div>
-              </div>
+              <p className="mt-5 text-xl text-[#F5B91B]">
+                {ACADEMY.motto}
+              </p>
+              <p className="mt-2 text-xs font-bold tracking-widest text-white/60">
+                LEARN • GROW • EXCEL
+              </p>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => goToAuth("login")}
-                  className="min-h-[42px] px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-xs sm:text-sm font-medium transition cursor-pointer"
-                >
-                  Portal Login
-                </button>
-                <button
-                  type="button"
-                  onClick={() => goToAuth("signup")}
-                  className="min-h-[42px] px-4 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-semibold transition cursor-pointer"
-                >
-                  Create Student Account
-                </button>
-                <a
-                  href={SITE.facebookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[42px] px-4 py-2 rounded-full border border-white/15 hover:bg-white/5 text-xs sm:text-sm text-slate-300 inline-flex items-center transition"
-                >
-                  Facebook Page ↗
-                </a>
+            {/* Links */}
+            <div>
+              <h4 className="text-sm font-black uppercase tracking-wider text-[#F5B91B]">
+                Quick Links
+              </h4>
+              <div className="mt-6 flex flex-col gap-4">
+                {[
+                  ["Home", "#home"],
+                  ["Computer Labs", "#labs"],
+                  ["Courses", "#courses"],
+                  ["Admissions", "#admissions"],
+                  ["Contact Us", "#contact"],
+                ].map(([label, href]) => (
+                  <a
+                    key={label}
+                    href={href}
+                    className="w-fit text-sm text-blue-100/60 transition hover:translate-x-1 hover:text-[#16B8E8]"
+                  >
+                    {label}
+                  </a>
+                ))}
               </div>
             </div>
 
-            <div className="lg:col-span-6">
-              <form
-                onSubmit={handleInquirySubmit}
-                className="rounded-3xl bg-white/[0.04] border border-white/10 p-6 sm:p-7 space-y-4"
-              >
-                <h3 className="text-xl font-bold text-white">
-                  Quick Admissions Inquiry
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-400">
-                  Prepare your inquiry details for admissions, batch timings, or
-                  course guidance.
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1.5">
-                      Your Name
-                    </label>
-                    <input
-                      type="text"
-                      value={inquiry.name}
-                      onChange={(e) =>
-                        setInquiry((prev) => ({
-                          ...prev,
-                          name: e.target.value,
-                        }))
-                      }
-                      placeholder="Full name"
-                      className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-950/80 border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1.5">
-                      Preferred Shift
-                    </label>
-                    <select
-                      value={inquiry.shift}
-                      onChange={(e) =>
-                        setInquiry((prev) => ({
-                          ...prev,
-                          shift: e.target.value,
-                        }))
-                      }
-                      className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-950/80 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
-                    >
-                      <option value="Morning">Morning</option>
-                      <option value="Evening">Evening</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-slate-300 mb-1.5">
-                    Program
-                  </label>
-                  <select
-                    value={inquiry.course}
-                    onChange={(e) =>
-                      setInquiry((prev) => ({
-                        ...prev,
-                        course: e.target.value,
-                      }))
-                    }
-                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-950/80 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400"
+            {/* Courses */}
+            <div>
+              <h4 className="text-sm font-black uppercase tracking-wider text-[#F5B91B]">
+                Our Courses
+              </h4>
+              <div className="mt-6 flex flex-col gap-4">
+                {COURSES.map((course) => (
+                  <button
+                    key={course.id}
+                    onClick={() => {
+                      setCategory(course.category);
+                      scrollToCourses();
+                    }}
+                    className="w-fit text-left text-sm text-blue-100/60 transition hover:translate-x-1 hover:text-[#16B8E8]"
                   >
-                    {COURSES.map((c) => (
-                      <option key={c.id} value={c.title}>
-                        {c.title} ({c.duration})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    {course.title}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-                <div>
-                  <label className="block text-xs text-slate-300 mb-1.5">
-                    Question or Note
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={inquiry.message}
-                    onChange={(e) =>
-                      setInquiry((prev) => ({
-                        ...prev,
-                        message: e.target.value,
-                      }))
-                    }
-                    placeholder="Ask about batch start dates, fee details, or lab timings..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
+            {/* Contact */}
+            <div>
+              <h4 className="text-sm font-black uppercase tracking-wider text-[#F5B91B]">
+                Contact Information
+              </h4>
 
-                {inquiryNotice && (
-                  <p className="text-xs text-amber-300 bg-amber-400/10 border border-amber-400/25 rounded-xl px-3.5 py-2.5">
-                    {inquiryNotice}
+              <div className="mt-6 space-y-5">
+                <div className="flex items-start gap-3">
+                  <Icon name="location" className="shrink-0 text-[#16B8E8]" />
+                  <p className="text-sm leading-6 text-blue-100/60">
+                    {ACADEMY.address}
                   </p>
+                </div>
+
+                {ACADEMY.phone && (
+                  <div className="flex items-center gap-3">
+                    <Icon name="phone" className="text-[#16B8E8]" />
+                    <a
+                      href={`tel:${ACADEMY.phone}`}
+                      className="text-sm text-blue-100/60 hover:text-white"
+                    >
+                      {ACADEMY.phone}
+                    </a>
+                  </div>
                 )}
 
-                <button
-                  type="submit"
-                  className="w-full min-h-[46px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-sm transition cursor-pointer"
-                >
-                  Send Inquiry via WhatsApp
-                </button>
-              </form>
+                {ACADEMY.email && (
+                  <div className="flex items-center gap-3">
+                    <Icon name="mail" className="text-[#16B8E8]" />
+                    <a
+                      href={`mailto:${ACADEMY.email}`}
+                      className="break-all text-sm text-blue-100/60 hover:text-white"
+                    >
+                      {ACADEMY.email}
+                    </a>
+                  </div>
+                )}
+
+                {whatsappLink && (
+                  <a
+                    href={whatsappLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#16a66a]/15 px-4 py-3 text-xs font-bold text-emerald-300 transition hover:bg-[#16a66a]/30"
+                  >
+                    <Icon name="phone" size={16} />
+                    WhatsApp
+                  </a>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
-            <span>
-              © {new Date().getFullYear()} {SITE.name}. All rights reserved.
-            </span>
-            <span>
-              {SITE.city}, {SITE.province} • {SITE.established}
-            </span>
+          <div className="mt-14 flex flex-col items-center justify-between gap-5 border-t border-white/10 pt-7 text-center sm:flex-row sm:text-left">
+            <p className="text-xs text-blue-100/40">
+              © {new Date().getFullYear()} Oxford Computer Center & Oxford
+              Academy Nushki. All rights reserved.
+            </p>
+
+            <div className="flex items-center gap-2 text-xs text-blue-100/40">
+              <span>Designed with purpose</span>
+              <span className="text-[#F5B91B]">✦</span>
+              <span>Built for learning</span>
+            </div>
+
+            {/* Developer information */}
+            <button
+              onClick={() => setDeveloperOpen(true)}
+              className="group flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-xs font-semibold text-blue-100/50 transition hover:border-[#16B8E8]/50 hover:text-white"
+            >
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-[10px] text-[#F5B91B]">
+                i
+              </span>
+              Developer Info
+            </button>
           </div>
         </div>
       </footer>
 
-      {activeCourse && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeCourse.title}
-          onClick={() => setActiveCourse(null)}
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm p-4 flex items-center justify-center"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-white text-slate-950 p-6 sm:p-7 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
-                  {activeCourse.category} • {activeCourse.duration}
-                </span>
-                <h3 className="text-xl sm:text-2xl font-bold text-slate-950 mt-1">
-                  {activeCourse.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Close modal"
-                onClick={() => setActiveCourse(null)}
-                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+      {/* =====================================================
+          ENROLLMENT MODAL
+      ===================================================== */}
 
-            <p className="text-sm text-slate-600 leading-relaxed">
-              {activeCourse.summary}
-            </p>
-
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Course Syllabus Modules
-              </h4>
-              <ul className="space-y-2">
-                {activeCourse.modules.map((mod, i) => (
-                  <li
-                    key={mod}
-                    className="text-sm text-slate-800 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5"
-                  >
-                    <span className="w-5 h-5 rounded-full bg-slate-950 text-amber-400 text-xs font-bold flex items-center justify-center shrink-0">
-                      {i + 1}
-                    </span>
-                    <span>{mod}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={() => goToAuth("signup")}
-                className="flex-1 min-h-[44px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-sm transition cursor-pointer"
-              >
-                Enroll / Create Account
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveCourse(null)}
-                className="min-h-[44px] px-5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-medium transition cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={enrollOpen}
+        onClose={() => setEnrollOpen(false)}
+        title="Student Enrollment"
+        wide
+      >
+        <div className="mb-6">
+          <p className="text-sm leading-7 text-slate-500">
+            Complete the following information to begin your admission
+            application at Oxford Academy Nushki.
+          </p>
         </div>
-      )}
+        <EnrollmentForm
+          selectedCourse={selectedCourse}
+          onClose={() => setEnrollOpen(false)}
+        />
+      </Modal>
+
+      {/* =====================================================
+          DEVELOPER MODAL
+      ===================================================== */}
+
+      <Modal
+        open={developerOpen}
+        onClose={() => setDeveloperOpen(false)}
+        title="Developer Profile"
+      >
+        <div className="text-center">
+          <div className="ox-pulse mx-auto flex h-24 w-24 items-center justify-center rounded-[30px] bg-gradient-to-br from-[#082B59] to-[#16B8E8] text-4xl font-black text-white">
+            M
+          </div>
+
+          <h3 className="mt-6 text-2xl font-black text-[#082B59]">
+            {DEVELOPER.name}
+          </h3>
+
+          <p className="mt-2 inline-block rounded-full bg-cyan-50 px-4 py-2 text-xs font-bold text-[#079bc8]">
+            {DEVELOPER.specialty}
+          </p>
+
+          <div className="mt-7 space-y-3 text-left">
+            <a
+              href={`mailto:${DEVELOPER.email}`}
+              className="flex items-center gap-4 rounded-xl bg-slate-50 p-4 transition hover:bg-cyan-50"
+            >
+              <span className="rounded-lg bg-white p-3 text-[#16B8E8] shadow-sm">
+                <Icon name="mail" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  Email
+                </p>
+                <p className="mt-1 break-all text-sm font-bold text-[#082B59]">
+                  {DEVELOPER.email}
+                </p>
+              </div>
+            </a>
+
+            <a
+              href={`tel:${DEVELOPER.phone}`}
+              className="flex items-center gap-4 rounded-xl bg-slate-50 p-4 transition hover:bg-cyan-50"
+            >
+              <span className="rounded-lg bg-white p-3 text-[#16B8E8] shadow-sm">
+                <Icon name="phone" />
+              </span>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  Contact
+                </p>
+                <p className="mt-1 text-sm font-bold text-[#082B59]">
+                  {DEVELOPER.phone}
+                </p>
+              </div>
+            </a>
+          </div>
+
+          <p className="mt-7 text-xs leading-6 text-slate-400">
+            Website design, system architecture, and development.
+          </p>
+        </div>
+      </Modal>
+
+      {/* Floating enrollment shortcut */}
+      <button
+        onClick={() => openEnrollment("")}
+        aria-label="Apply for admission"
+        className="fixed bottom-5 right-5 z-40 flex h-14 items-center gap-3 rounded-full bg-[#F5B91B] px-5 text-sm font-black text-[#082B59] shadow-xl shadow-[#082B59]/20 transition hover:-translate-y-1 hover:bg-white"
+      >
+        <Icon name="graduation" size={21} />
+        <span className="hidden sm:inline">Apply Now</span>
+      </button>
     </div>
   );
 }
