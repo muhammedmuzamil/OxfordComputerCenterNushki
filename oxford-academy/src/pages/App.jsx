@@ -1,4 +1,4 @@
-import Login from './pages/Login'
+import Login from './Login'
 import Home from './pages/Home'
 
 function App() {
