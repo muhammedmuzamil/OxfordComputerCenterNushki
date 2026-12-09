@@ -30,8 +30,8 @@ function FacebookIcon() {
   );
 }
 
-export default function Login() {
-  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+export default function Login({ initialMode = 'login' }) {
+  const [mode, setMode] = useState(initialMode); // 'login' | 'signup'
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -46,6 +46,7 @@ export default function Login() {
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [profileRetry, setProfileRetry] = useState(0);
 
   const isSignup = mode === 'signup';
   const isBusy = busy !== '';
@@ -110,12 +111,18 @@ export default function Login() {
           setProfile(data);
         }
         setProfileLoading(false);
+      })
+      .catch((queryError) => {
+        if (cancelled) return;
+        setProfile(null);
+        setProfileError(`Could not load your profile: ${queryError?.message || 'Please try again.'}`);
+        setProfileLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, profileRetry]);
 
   function switchMode(nextMode) {
     if (isBusy || nextMode === mode) return;
@@ -239,7 +246,8 @@ export default function Login() {
   const displayName =
     profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || '';
   const roleKey = profile?.role ? String(profile.role).toLowerCase() : '';
-  const roleLabel = ROLE_LABELS[roleKey] || profile?.role || 'No role assigned';
+  const hasKnownRole = Object.prototype.hasOwnProperty.call(ROLE_LABELS, roleKey);
+  const roleLabel = hasKnownRole ? ROLE_LABELS[roleKey] : profile?.role || 'No role assigned';
 
   return (
     <div className="oa-page">
@@ -248,7 +256,7 @@ export default function Login() {
       <main className="oa-card">
         <header className="oa-header">
           <img className="oa-logo" src={logo} alt="Oxford Computer Center Nushki crest" />
-          <h1 className="oa-title">Oxford Academy Nushki</h1>
+          <h1 className="oa-title">Oxford Computer Center Nushki</h1>
         </header>
 
         {!authReady ? (
@@ -258,10 +266,15 @@ export default function Login() {
         ) : user ? (
           <section className="oa-account" aria-live="polite">
             {profileLoading ? (
-              <p className="oa-muted oa-center" role="status">
-                Loading your profile...
-              </p>
-            ) : (
+              <>
+                <p className="oa-muted oa-center" role="status">
+                  Loading your profile...
+                </p>
+                <button type="button" className="oa-btn oa-btn-primary" onClick={handleSignOut} disabled={isBusy}>
+                  {busy === 'signout' ? 'Signing out...' : 'Sign out'}
+                </button>
+              </>
+            ) : profile && hasKnownRole ? (
               <>
                 <p className="oa-subtitle">You are signed in</p>
 
@@ -273,32 +286,49 @@ export default function Login() {
                   <div className="oa-profile-row">
                     <dt>Role</dt>
                     <dd>
-                      {profile ? (
-                        <span className={`oa-role oa-role-${roleKey || 'none'}`}>{roleLabel}</span>
-                      ) : (
-                        <span className="oa-muted">Not available</span>
-                      )}
+                      <span className={`oa-role oa-role-${roleKey}`}>{roleLabel}</span>
                     </dd>
                   </div>
                 </dl>
 
-                {profileError && (
+                {error && (
                   <div className="oa-alert oa-alert-error" role="alert">
-                    {profileError}
+                    {error}
                   </div>
                 )}
+
+                <button type="button" className="oa-btn oa-btn-primary" onClick={handleSignOut} disabled={isBusy}>
+                  {busy === 'signout' ? 'Signing out...' : 'Sign out'}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="oa-subtitle">We couldn’t load your account</p>
+                <p className="oa-muted oa-center">
+                  {profileError || 'Your profile is missing a supported role. Please try again or log out.'}
+                </p>
+
+                {error && (
+                  <div className="oa-alert oa-alert-error" role="alert">
+                    {error}
+                  </div>
+                )}
+
+                <div className="oa-recovery-actions">
+                  <button
+                    type="button"
+                    className="oa-btn oa-btn-primary"
+                    onClick={() => setProfileRetry((attempt) => attempt + 1)}
+                    disabled={isBusy}
+                  >
+                    Try again
+                  </button>
+                  <button type="button" className="oa-btn oa-btn-social" onClick={handleSignOut} disabled={isBusy}>
+                    {busy === 'signout' ? 'Logging out...' : 'Logout'}
+                  </button>
+                </div>
               </>
             )}
-
-            {error && (
-              <div className="oa-alert oa-alert-error" role="alert">
-                {error}
-              </div>
-            )}
-
-            <button type="button" className="oa-btn oa-btn-primary" onClick={handleSignOut} disabled={isBusy}>
-              {busy === 'signout' ? 'Signing out...' : 'Sign out'}
-            </button>
           </section>
         ) : (
           <>
@@ -657,6 +687,12 @@ const styles = `
   border: 1.5px solid var(--line);
 }
 
+.oa-recovery-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 .oa-btn-social:hover:not(:disabled) { background: #f6f8fd; border-color: #c3cce2; }
 
 .oa-btn:focus-visible,
@@ -724,6 +760,7 @@ const styles = `
   .oa-card { border-radius: 16px; }
   .oa-profile-row { flex-direction: column; align-items: flex-start; gap: 4px; }
   .oa-profile dd { text-align: left; }
+  .oa-recovery-actions { grid-template-columns: 1fr; }
 }
 
 /* Short screens such as phones in landscape: put the logo beside the title. */
