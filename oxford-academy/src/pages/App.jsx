@@ -107,6 +107,12 @@ function App() {
   if (path === "/login" || path === "/signup") {
     return <Login initialMode={path === "/signup" || queryMode === "signup" ? "signup" : "login"} />;
   }
+  if (path === "/teacher" || path === "/faculty") {
+    return <Login initialMode="login" />;
+  }
+  if (path === "/student") {
+    return <Login initialMode="login" />;
+  }
   if (path === "/") return <PublicLanding />;
   if (path === "/home") return <Home />;
   return <Home />;

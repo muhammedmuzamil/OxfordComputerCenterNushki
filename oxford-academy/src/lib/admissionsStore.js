@@ -1,12 +1,44 @@
 const STORAGE_KEY = "oxford-academy:admin-data:v1";
 const CHANGE_EVENT = "oxford-academy:admin-data-changed";
 
-let volatileData = { admissions: [], students: [] };
+const EMPTY_DATA = {
+  admissions: [],
+  students: [],
+  courses: [],
+  batches: [],
+  teachers: [],
+  notices: [],
+  assignments: [],
+  attendanceRecords: {},
+  syllabusProgress: {},
+  studentEvaluations: {},
+  _storedFields: [],
+};
+
+let volatileData = { ...EMPTY_DATA };
 
 function normalizeData(value) {
+  const source = value && typeof value === "object" ? value : {};
   return {
-    admissions: Array.isArray(value?.admissions) ? value.admissions : [],
-    students: Array.isArray(value?.students) ? value.students : [],
+    admissions: Array.isArray(source.admissions) ? source.admissions : [],
+    students: Array.isArray(source.students) ? source.students : [],
+    courses: Array.isArray(source.courses) ? source.courses : [],
+    batches: Array.isArray(source.batches) ? source.batches : [],
+    teachers: Array.isArray(source.teachers) ? source.teachers : [],
+    notices: Array.isArray(source.notices) ? source.notices : [],
+    assignments: Array.isArray(source.assignments) ? source.assignments : [],
+    attendanceRecords: source.attendanceRecords && typeof source.attendanceRecords === "object"
+      ? source.attendanceRecords
+      : {},
+    syllabusProgress: source.syllabusProgress && typeof source.syllabusProgress === "object"
+      ? source.syllabusProgress
+      : {},
+    studentEvaluations: source.studentEvaluations && typeof source.studentEvaluations === "object"
+      ? source.studentEvaluations
+      : {},
+    _storedFields: Array.isArray(source._storedFields)
+      ? source._storedFields
+      : Object.keys(source),
   };
 }
 
@@ -23,8 +55,17 @@ export function loadAdminData() {
   return volatileData;
 }
 
+export function hasStoredAdminDataField(field) {
+  return loadAdminData()._storedFields.includes(field);
+}
+
 export function saveAdminData(patch) {
-  const next = normalizeData({ ...loadAdminData(), ...patch });
+  const current = loadAdminData();
+  const next = normalizeData({
+    ...current,
+    ...patch,
+    _storedFields: [...new Set([...current._storedFields, ...Object.keys(patch)])],
+  });
   volatileData = next;
   let persisted = false;
 

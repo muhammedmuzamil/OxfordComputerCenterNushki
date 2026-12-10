@@ -2,12 +2,17 @@ import { useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
 import logo from './assets/oxford-logo.png';
 import AdminDashboard from './pages/AdminDashboard';
+import TeacherDashboard from './pages/TeacherDashboard';
+import StudentDashboard from './pages/StudentDashboard';
 
 const ROLE_LABELS = {
   admin: 'Administrator',
   administrator: 'Administrator',
   teacher: 'Teacher',
+  faculty: 'Teacher',
+  instructor: 'Teacher',
   student: 'Student',
+  learner: 'Student',
 };
 
 function GoogleIcon() {
@@ -45,9 +50,7 @@ export default function Login({ initialMode = 'login' }) {
 
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileError, setProfileError] = useState('');
+  const [profileState, setProfileState] = useState({ userId: null, profile: null, error: '' });
   const [profileRetry, setProfileRetry] = useState(0);
 
   const isSignup = mode === 'signup';
@@ -72,6 +75,7 @@ export default function Login({ initialMode = 'login' }) {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       setUser(session?.user ?? null);
+      if (!session?.user) setProfileState({ userId: null, profile: null, error: '' });
       setAuthReady(true);
     });
 
@@ -83,17 +87,15 @@ export default function Login({ initialMode = 'login' }) {
 
   // Load the profile whenever the signed-in user changes.
   const userId = user?.id ?? null;
+  const currentProfileState = profileState.userId === userId ? profileState : null;
+  const profile = currentProfileState?.profile ?? null;
+  const profileError = currentProfileState?.error ?? '';
+  const profileLoading = Boolean(userId && !currentProfileState);
+
   useEffect(() => {
-    if (!userId) {
-      setProfile(null);
-      setProfileError('');
-      setProfileLoading(false);
-      return undefined;
-    }
+    if (!userId) return undefined;
 
     let cancelled = false;
-    setProfileLoading(true);
-    setProfileError('');
 
     supabase
       .from('profiles')
@@ -103,22 +105,24 @@ export default function Login({ initialMode = 'login' }) {
       .then(({ data, error: queryError }) => {
         if (cancelled) return;
         if (queryError) {
-          setProfile(null);
-          setProfileError(
-            queryError.code === 'PGRST116'
+          setProfileState({
+            userId,
+            profile: null,
+            error: queryError.code === 'PGRST116'
               ? 'Your profile has not been created yet. Please try again in a moment or contact the school office.'
-              : `Could not load your profile: ${queryError.message}`
-          );
+              : `Could not load your profile: ${queryError.message}`,
+          });
         } else {
-          setProfile(data);
+          setProfileState({ userId, profile: data, error: '' });
         }
-        setProfileLoading(false);
       })
       .catch((queryError) => {
         if (cancelled) return;
-        setProfile(null);
-        setProfileError(`Could not load your profile: ${queryError?.message || 'Please try again.'}`);
-        setProfileLoading(false);
+        setProfileState({
+          userId,
+          profile: null,
+          error: `Could not load your profile: ${queryError?.message || 'Please try again.'}`,
+        });
       });
 
     return () => {
@@ -236,8 +240,11 @@ export default function Login({ initialMode = 'login' }) {
       const { error: signOutError } = await supabase.auth.signOut();
       if (signOutError) throw signOutError;
       setUser(null);
-      setProfile(null);
+      setProfileState({ userId: null, profile: null, error: '' });
       setPassword('');
+      if (['/teacher', '/faculty', '/student'].includes(window.location.pathname.replace(/\/+$/, '') || '/')) {
+        window.location.assign('/');
+      }
     } catch (err) {
       setError(err?.message || 'Could not sign out. Please try again.');
     } finally {
@@ -249,6 +256,8 @@ export default function Login({ initialMode = 'login' }) {
     profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || '';
   const roleKey = profile?.role ? String(profile.role).trim().toLowerCase() : '';
   const isAdministrator = roleKey === 'admin' || roleKey === 'administrator';
+  const isTeacher = roleKey === 'teacher' || roleKey === 'faculty' || roleKey === 'instructor';
+  const isStudent = roleKey === 'student' || roleKey === 'learner';
   const hasKnownRole = Object.prototype.hasOwnProperty.call(ROLE_LABELS, roleKey);
   const roleLabel = hasKnownRole ? ROLE_LABELS[roleKey] : profile?.role || 'No role assigned';
   const isCurrentUserProfile = Boolean(userId && profile?.id === userId);
@@ -256,6 +265,30 @@ export default function Login({ initialMode = 'login' }) {
   if (authReady && user && !profileLoading && profile && isCurrentUserProfile && isAdministrator) {
     return (
       <AdminDashboard
+        onSignOut={handleSignOut}
+        isSigningOut={busy === 'signout'}
+        signOutError={busy === 'signout' ? '' : error}
+      />
+    );
+  }
+
+  if (authReady && user && !profileLoading && profile && isCurrentUserProfile && isTeacher) {
+    return (
+      <TeacherDashboard
+        user={user}
+        profile={profile}
+        onSignOut={handleSignOut}
+        isSigningOut={busy === 'signout'}
+        signOutError={busy === 'signout' ? '' : error}
+      />
+    );
+  }
+
+  if (authReady && user && !profileLoading && profile && isCurrentUserProfile && isStudent) {
+    return (
+      <StudentDashboard
+        user={user}
+        profile={profile}
         onSignOut={handleSignOut}
         isSigningOut={busy === 'signout'}
         signOutError={busy === 'signout' ? '' : error}
@@ -332,7 +365,10 @@ export default function Login({ initialMode = 'login' }) {
                   <button
                     type="button"
                     className="oa-btn oa-btn-primary"
-                    onClick={() => setProfileRetry((attempt) => attempt + 1)}
+                    onClick={() => {
+                      setProfileState({ userId: null, profile: null, error: '' });
+                      setProfileRetry((attempt) => attempt + 1);
+                    }}
                     disabled={isBusy}
                   >
                     Try again
@@ -792,15 +828,3 @@ const styles = `
   .oa-page * { transition: none !important; }
 }
 `;
-const handleOAuthLogin = async (provider) => {
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider,
-    options: {
-      redirectTo: `${window.location.origin}/dashboard`,
-    },
-  });
-
-  if (error) {
-    alert(error.message);
-  }
-};

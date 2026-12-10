@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
 import {
+  hasStoredAdminDataField,
   loadAdminData,
   saveAdminData,
   subscribeAdminData,
@@ -140,6 +141,21 @@ const initialCourses = [
 ];
 
 const initialAttendance = [];
+
+const initialNotices = [
+  {
+    id: 1,
+    title: "Admissions Open",
+    message: "Admissions are open for new computer courses.",
+    date: "2026-12-10",
+  },
+  {
+    id: 2,
+    title: "Class Schedule",
+    message: "Please check your batch timetable for updated class timings.",
+    date: "2026-12-08",
+  },
+];
 
 const tabs = [
   { id: "overview", label: "Overview", icon: "▦" },
@@ -309,26 +325,22 @@ export default function AdminDashboard({
   signOutError = "",
 }) {
   const [activeTab, setActiveTab] = useState("overview");
-  const [students, setStudents] = useState(() => loadAdminData().students);
-  const [admissions, setAdmissions] = useState(() => loadAdminData().admissions);
-  const [batches, setBatches] = useState(initialBatches);
-  const [teachers, setTeachers] = useState(initialTeachers);
-  const [courses, setCourses] = useState(initialCourses);
+  const [sharedData] = useState(() => loadAdminData());
+  const [students, setStudents] = useState(sharedData.students);
+  const [admissions, setAdmissions] = useState(sharedData.admissions);
+  const [batches, setBatches] = useState(() =>
+    hasStoredAdminDataField("batches") ? sharedData.batches : initialBatches
+  );
+  const [teachers, setTeachers] = useState(() =>
+    hasStoredAdminDataField("teachers") ? sharedData.teachers : initialTeachers
+  );
+  const [courses, setCourses] = useState(() =>
+    hasStoredAdminDataField("courses") ? sharedData.courses : initialCourses
+  );
   const [attendance, setAttendance] = useState(initialAttendance);
-  const [notices, setNotices] = useState([
-    {
-      id: 1,
-      title: "Admissions Open",
-      message: "Admissions are open for new computer courses.",
-      date: "2026-12-10",
-    },
-    {
-      id: 2,
-      title: "Class Schedule",
-      message: "Please check your batch timetable for updated class timings.",
-      date: "2026-12-08",
-    },
-  ]);
+  const [notices, setNotices] = useState(() =>
+    hasStoredAdminDataField("notices") ? sharedData.notices : initialNotices
+  );
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
@@ -361,6 +373,7 @@ export default function AdminDashboard({
   });
   const [teacherForm, setTeacherForm] = useState({
     name: "",
+    email: "",
     phone: "",
     role: "Instructor",
     course: "Basic Computer",
@@ -374,6 +387,7 @@ export default function AdminDashboard({
   });
   const [teacherReviewForm, setTeacherReviewForm] = useState({
     name: "",
+    email: "",
     phone: "",
     role: "Instructor",
     course: "Basic Computer",
@@ -408,9 +422,22 @@ export default function AdminDashboard({
     };
   }, [modal]);
 
+  useEffect(() => {
+    const defaults = {};
+    if (!hasStoredAdminDataField("batches")) defaults.batches = batches;
+    if (!hasStoredAdminDataField("teachers")) defaults.teachers = teachers;
+    if (!hasStoredAdminDataField("courses")) defaults.courses = courses;
+    if (!hasStoredAdminDataField("notices")) defaults.notices = notices;
+    if (Object.keys(defaults).length) saveAdminData(defaults);
+  }, [batches, teachers, courses, notices]);
+
   useEffect(() => subscribeAdminData((data) => {
     setAdmissions(data.admissions);
     setStudents(data.students);
+    setBatches(data.batches);
+    setTeachers(data.teachers);
+    setCourses(data.courses);
+    setNotices(data.notices);
   }), []);
 
   const today = toLocalDateISO();
@@ -564,6 +591,7 @@ export default function AdminDashboard({
     setSelectedTeacher(teacher);
     setTeacherReviewForm({
       name: teacher.name || "",
+      email: teacher.email || "",
       phone: teacher.phone || "",
       role: teacher.role || "Instructor",
       course: teacher.courses?.[0] || "Basic Computer",
@@ -618,20 +646,19 @@ export default function AdminDashboard({
       const nextStudents = [enrolledStudent, ...currentStudents];
       setStudents(nextStudents);
       saveAdminData({ students: nextStudents });
-      setBatches((current) =>
-        current.map((batch) =>
-          batch.id === enrolledStudent.batch
-            ? { ...batch, enrolled: Math.min(batch.capacity, Number(batch.enrolled || 0) + 1) }
-            : batch
-        )
+      const nextBatches = batches.map((batch) =>
+        batch.id === enrolledStudent.batch
+          ? { ...batch, enrolled: Math.min(batch.capacity, Number(batch.enrolled || 0) + 1) }
+          : batch
       );
-      setCourses((current) =>
-        current.map((course) =>
-          course.name === enrolledStudent.course
-            ? { ...course, enrolled: Math.min(course.seats, Number(course.enrolled || 0) + 1) }
-            : course
-        )
+      setBatches(nextBatches);
+      const nextCourses = courses.map((course) =>
+        course.name === enrolledStudent.course
+          ? { ...course, enrolled: Math.min(course.seats, Number(course.enrolled || 0) + 1) }
+          : course
       );
+      setCourses(nextCourses);
+      saveAdminData({ batches: nextBatches, courses: nextCourses });
     }
 
     const nextAdmissions = admissions.map((item) =>
@@ -715,16 +742,19 @@ export default function AdminDashboard({
     e.preventDefault();
     if (!teacherForm.name.trim() || !teacherForm.phone.trim()) return;
 
-    setTeachers((current) => [
-      ...current,
+    const nextTeachers = [
+      ...teachers,
       {
         ...teacherForm,
         id: `T-${Date.now()}`,
         courses: [teacherForm.course],
       },
-    ]);
+    ];
+    setTeachers(nextTeachers);
+    saveAdminData({ teachers: nextTeachers });
     setTeacherForm({
       name: "",
+      email: "",
       phone: "",
       role: "Instructor",
       course: "Basic Computer",
@@ -749,24 +779,24 @@ export default function AdminDashboard({
       courses: [teacherReviewForm.course],
       reviewRating: Number(teacherReviewForm.reviewRating),
     };
-    setTeachers((current) =>
-      current.map((teacher) =>
-        teacher.id === selectedTeacher.id ? updatedTeacher : teacher
-      )
+    const nextTeachers = teachers.map((teacher) =>
+      teacher.id === selectedTeacher.id ? updatedTeacher : teacher
     );
+    setTeachers(nextTeachers);
+    saveAdminData({ teachers: nextTeachers });
     setSelectedTeacher(updatedTeacher);
     setModal(null);
   }
 
   function archiveTeacher() {
     if (!selectedTeacher) return;
-    setTeachers((current) =>
-      current.map((teacher) =>
-        teacher.id === selectedTeacher.id
-          ? { ...teacher, status: "Archived", archivedAt: today }
-          : teacher
-      )
+    const nextTeachers = teachers.map((teacher) =>
+      teacher.id === selectedTeacher.id
+        ? { ...teacher, status: "Archived", archivedAt: today }
+        : teacher
     );
+    setTeachers(nextTeachers);
+    saveAdminData({ teachers: nextTeachers });
     setSelectedTeacher(null);
     setModal(null);
     setTeacherFilter("All");
@@ -776,14 +806,16 @@ export default function AdminDashboard({
     e.preventDefault();
     if (!batchForm.id.trim()) return;
 
-    setBatches((current) => [
-      ...current,
+    const nextBatches = [
+      ...batches,
       {
         ...batchForm,
         capacity: Number(batchForm.capacity),
         enrolled: 0,
       },
-    ]);
+    ];
+    setBatches(nextBatches);
+    saveAdminData({ batches: nextBatches });
     setBatchForm({
       id: "",
       course: "Basic Computer",
@@ -799,15 +831,32 @@ export default function AdminDashboard({
     e.preventDefault();
     if (!noticeForm.title.trim() || !noticeForm.message.trim()) return;
 
-    setNotices((current) => [
+    const nextNotices = [
       {
         id: Date.now(),
         ...noticeForm,
         date: today,
+        source: "administration",
       },
-      ...current,
-    ]);
+      ...notices,
+    ];
+    setNotices(nextNotices);
+    saveAdminData({ notices: nextNotices });
     setNoticeForm({ title: "", message: "" });
+  }
+
+  function toggleCourseAvailability(courseId) {
+    const nextCourses = courses.map((course) =>
+      course.id === courseId ? { ...course, available: !course.available } : course
+    );
+    setCourses(nextCourses);
+    saveAdminData({ courses: nextCourses });
+  }
+
+  function removeNotice(noticeId) {
+    const nextNotices = notices.filter((notice) => notice.id !== noticeId);
+    setNotices(nextNotices);
+    saveAdminData({ notices: nextNotices });
   }
 
   function changeAttendance(id, status) {
@@ -1757,7 +1806,7 @@ export default function AdminDashboard({
                         <p className="mt-2 text-[10px] text-slate-400">{course.enrolled} enrolled of {course.seats} seats</p>
                       </div>
                       <button
-                        onClick={() => setCourses((current) => current.map((c) => c.id === course.id ? { ...c, available: !c.available } : c))}
+                        onClick={() => toggleCourseAvailability(course.id)}
                         className={`mt-4 w-full rounded-xl py-3 text-xs font-black transition ${
                           course.available
                             ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
@@ -1816,7 +1865,7 @@ export default function AdminDashboard({
                       </div>
                     </div>
                     <button
-                      onClick={() => setNotices((current) => current.filter((n) => n.id !== notice.id))}
+                      onClick={() => removeNotice(notice.id)}
                       className="self-start rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100"
                     >
                       Remove
@@ -2104,6 +2153,9 @@ export default function AdminDashboard({
               <Field label="Phone / contact">
                 <input className={inputClass} value={teacherForm.phone} onChange={(e) => setTeacherForm((v) => ({ ...v, phone: e.target.value }))} required placeholder="03XXXXXXXXX" />
               </Field>
+              <Field label="Email (optional, for faculty profile matching)">
+                <input type="email" className={inputClass} value={teacherForm.email} onChange={(e) => setTeacherForm((v) => ({ ...v, email: e.target.value }))} placeholder="teacher@example.com" />
+              </Field>
               <Field label="Role / designation">
                 <input className={inputClass} value={teacherForm.role} onChange={(e) => setTeacherForm((v) => ({ ...v, role: e.target.value }))} placeholder="Instructor" />
               </Field>
@@ -2153,6 +2205,9 @@ export default function AdminDashboard({
               </Field>
               <Field label="Phone / contact">
                 <input className={inputClass} value={teacherReviewForm.phone} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, phone: e.target.value }))} required />
+              </Field>
+              <Field label="Email (optional)">
+                <input type="email" className={inputClass} value={teacherReviewForm.email} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, email: e.target.value }))} />
               </Field>
               <Field label="Role / designation">
                 <input className={inputClass} value={teacherReviewForm.role} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, role: e.target.value }))} />

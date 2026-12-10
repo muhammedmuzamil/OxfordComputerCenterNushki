@@ -1,0 +1,429 @@
+import { useEffect, useState } from "react";
+import academyLogo from "../assets/oxford-logo.png";
+import { loadAdminData, subscribeAdminData } from "../lib/admissionsStore";
+
+const COURSE_FEE = 1000;
+const STATUS_LIST = ["Present", "Absent", "Late", "Excused"];
+const UPDATE_TYPES = ["All", "Lab Task", "Assignment", "Exam Notice", "General"];
+const TABS = [
+  { id: "overview", label: "Overview", mark: "◈" },
+  { id: "courses", label: "My Courses & Schedule", mark: "▤" },
+  { id: "attendance", label: "Attendance Record", mark: "✓" },
+  { id: "updates", label: "Assignments & Notices", mark: "▣" },
+  { id: "fees", label: "Fee & Receipt", mark: "₨" },
+];
+const MOTTO = "رب زدني علماً · Learn • Grow • Excel";
+const CSS = [
+  "@keyframes studentFadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}",
+  "@keyframes studentModalIn{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}",
+  ".student-enter{animation:studentFadeUp .38s cubic-bezier(.22,1,.36,1) both}",
+  ".student-modal{animation:studentModalIn .24s cubic-bezier(.22,1,.36,1) both}",
+  ".student-scroll::-webkit-scrollbar{height:5px;width:5px}",
+  ".student-scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}",
+  "@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}",
+  "@media print{body *{visibility:hidden!important}.student-report-area,.student-report-area *, .student-receipt-area,.student-receipt-area *{visibility:visible!important}.student-dashboard[data-print-mode=summary] .student-report-area{display:block!important}.student-dashboard[data-print-mode=receipt] .student-receipt-area{display:block!important}.student-report-area,.student-receipt-area{position:absolute!important;inset:0 auto auto 0!important;left:0!important;width:100%!important;padding:28px!important;background:white!important;color:#0f172a!important}.no-print{display:none!important}}",
+].join("\n");
+
+function normalize(value) {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function formatDate(value) {
+  if (!value) return "Not recorded";
+  const text = String(value);
+  const date = new Date(text.length === 10 ? text + "T12:00:00" : text);
+  return Number.isNaN(date.getTime())
+    ? text
+    : date.toLocaleDateString("en-PK", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+function getStudentForUser(students, user, profile) {
+  const userId = user?.id;
+  const metadata = user?.user_metadata || {};
+  const byId = students.find((student) => userId && (
+    student.id === userId
+    || [student.userId, student.user_id, student.authUserId, student.auth_user_id, student.profileId, student.profile_id].includes(userId)
+  ));
+  if (byId) return byId;
+
+  const email = normalize(user?.email || metadata.email);
+  const byEmail = students.find((student) => email && normalize(student.email || student.studentEmail || student.student_email) === email);
+  if (byEmail) return byEmail;
+
+  const names = [profile?.full_name, metadata.full_name, metadata.name].map(normalize).filter(Boolean);
+  return students.find((student) => names.includes(normalize(student.name))) || null;
+}
+
+function getDisplayName(user, profile, student) {
+  const metadata = user?.user_metadata || {};
+  return student?.name?.trim()
+    || profile?.full_name?.trim()
+    || metadata.full_name?.trim()
+    || metadata.name?.trim()
+    || user?.email?.split("@")[0]
+    || "Student";
+}
+
+function Badge({ value }) {
+  const status = normalize(value);
+  const color = ["paid", "present", "excellent", "active"].includes(status)
+    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+    : ["due", "late", "on track", "pending"].includes(status)
+      ? "border-amber-200 bg-amber-50 text-amber-800"
+      : ["absent", "needs practice"].includes(status)
+        ? "border-rose-200 bg-rose-50 text-rose-700"
+        : "border-slate-200 bg-slate-100 text-slate-600";
+  return <span className={"inline-flex max-w-full items-center rounded-full border px-3 py-1 text-xs font-bold " + color}>{value || "Pending"}</span>;
+}
+
+function Heading({ eyebrow, title, description, action }) {
+  return <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div className="min-w-0">
+    {eyebrow && <p className="mb-1 text-[10px] font-black uppercase tracking-[.2em] text-cyan-700">{eyebrow}</p>}
+    <h2 className="text-xl font-black tracking-tight text-[#082B59] sm:text-2xl">{title}</h2>
+    {description && <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">{description}</p>}
+  </div>{action}</div>;
+}
+
+function Metric({ label, value, detail, mark, tone = "navy" }) {
+  const palette = {
+    navy: "border-[#082B59] bg-[#082B59] text-white",
+    gold: "border-[#F5B91B]/50 bg-white text-[#082B59]",
+    cyan: "border-cyan-200 bg-white text-[#082B59]",
+    slate: "border-slate-200 bg-white text-[#082B59]",
+  };
+  return <article className={"min-w-0 rounded-[22px] border p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg " + palette[tone]}>
+    <div className="flex items-start justify-between gap-3"><p className={"text-xs font-black uppercase tracking-wider " + (tone === "navy" ? "text-blue-200" : "text-slate-500")}>{label}</p><span className={"grid h-9 w-9 shrink-0 place-items-center rounded-xl " + (tone === "navy" ? "bg-white/10 text-[#F5B91B]" : "bg-[#082B59]/5 text-cyan-700")}>{mark}</span></div>
+    <p className="mt-4 break-words text-2xl font-black tracking-tight sm:text-3xl">{value}</p>
+    <p className={"mt-1 break-words text-xs " + (tone === "navy" ? "text-blue-200" : "text-slate-500")}>{detail}</p>
+  </article>;
+}
+
+function Tile({ label, value }) {
+  return <div className="min-w-0 rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">{label}</p><p className="mt-1 break-words text-sm font-bold text-slate-800">{value || "—"}</p></div>;
+}
+
+function Empty({ title, message }) {
+  return <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-10 text-center"><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[#082B59]/5 text-sm font-black text-[#082B59]">OA</span><h3 className="mt-3 font-black text-slate-800">{title}</h3><p className="mx-auto mt-1 max-w-xl text-sm leading-6 text-slate-500">{message}</p></div>;
+}
+
+function Panel({ children, className = "" }) {
+  return <section className={"min-w-0 rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6 " + className}>{children}</section>;
+}
+
+function Modal({ title, onClose, children }) {
+  return <div className="student-backdrop no-print fixed inset-0 z-50 flex items-end justify-center bg-[#04162d]/65 p-0 backdrop-blur-sm sm:items-center sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="student-modal max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-[28px] bg-white shadow-2xl sm:rounded-[28px]" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
+      <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur sm:px-6"><h2 id="student-modal-title" className="text-lg font-black text-[#082B59]">{title}</h2><button type="button" onClick={onClose} aria-label="Close dialog" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-xl text-slate-600 transition hover:bg-slate-200">×</button></header>
+      <div className="p-5 sm:p-6">{children}</div>
+    </section>
+  </div>;
+}
+
+const PRIMARY_BUTTON = "inline-flex min-h-11 items-center justify-center rounded-xl bg-[#082B59] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#103d76] active:translate-y-0";
+const SECONDARY_BUTTON = "inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-[#082B59] transition hover:border-cyan-300 hover:bg-cyan-50";
+
+export default function StudentDashboard({ user, profile, onSignOut, isSigningOut = false, signOutError = "" }) {
+  const [data, setData] = useState(loadAdminData);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [search, setSearch] = useState("");
+  const [updateType, setUpdateType] = useState("All");
+  const [logoFailed, setLogoFailed] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const [printMode, setPrintMode] = useState("");
+  const [todayLabel] = useState(() => {
+    const now = new Date();
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+    return formatDate(date);
+  });
+
+  useEffect(() => subscribeAdminData(setData), []);
+
+  useEffect(() => {
+    if (!dialog) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event) => { if (event.key === "Escape") setDialog(null); };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [dialog]);
+
+  useEffect(() => {
+    if (!printMode) return undefined;
+    const afterPrint = () => setPrintMode("");
+    const timer = window.setTimeout(() => window.print(), 80);
+    window.addEventListener("afterprint", afterPrint);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint", afterPrint);
+    };
+  }, [printMode]);
+
+  const metadata = user?.user_metadata || {};
+  const studentRecord = getStudentForUser(data.students || [], user, profile);
+  const studentName = getDisplayName(user, profile, studentRecord);
+  const studentEmail = user?.email || profile?.email || "Email not provided";
+  const studentId = studentRecord?.id || profile?.student_id || metadata.student_id || "Pending enrollment";
+  const courses = data.courses || [];
+  const batches = data.batches || [];
+  const teachers = data.teachers || [];
+  const attendanceRecords = data.attendanceRecords || {};
+  const syllabusProgress = data.syllabusProgress || {};
+  const query = normalize(search);
+  const studentCourseNames = [...new Set([
+    ...(Array.isArray(studentRecord?.courses) ? studentRecord.courses : []),
+    studentRecord?.course,
+  ].filter(Boolean))];
+
+  const courseDetails = studentCourseNames.map((name) => {
+    const courseInfo = courses.find((course) => normalize(course.name) === normalize(name)) || { name };
+    const courseBatches = batches.filter((batch) => normalize(batch.course) === normalize(name));
+    const studentBatch = studentRecord?.batch;
+    const chosenBatch = courseBatches.find((batch) =>
+      [batch.id, batch.name, batch.shift].some((value) => normalize(value) === normalize(studentBatch))
+    ) || null;
+    const teacher = teachers.find((item) => {
+      const teacherCourses = Array.isArray(item.courses) ? item.courses : [item.course].filter(Boolean);
+      const teachesCourse = teacherCourses.some((course) => normalize(course) === normalize(name));
+      return item.status !== "Archived"
+        && (teachesCourse || normalize(item.course) === normalize(name))
+        && (!chosenBatch || !item.batch || String(item.batch).split(",").map((part) => part.trim()).includes(chosenBatch.id));
+    });
+    return { ...courseInfo, name, batch: chosenBatch, teacher };
+  });
+
+  const paymentHistory = Array.isArray(studentRecord?.history) ? studentRecord.history : [];
+  const feeStatus = studentRecord
+    ? (normalize(studentRecord.feeStatus) === "paid" || paymentHistory.length > 0 ? "Paid" : "Due")
+    : "Pending";
+  const latestPayment = paymentHistory.length ? paymentHistory[paymentHistory.length - 1] : null;
+  const attendanceHistory = studentRecord
+    ? Object.entries(attendanceRecords).flatMap(([key, records]) => {
+      const entry = records?.[studentRecord.id];
+      if (!entry || !STATUS_LIST.includes(entry.status)) return [];
+      const [date, batchId] = key.split("::");
+      const batch = batches.find((item) => item.id === batchId);
+      return [{ ...entry, date, batchId, batchName: batch?.id || batchId || "Batch not recorded" }];
+    }).sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    : [];
+  const attendanceCounts = STATUS_LIST.reduce((counts, status) => {
+    counts[status] = attendanceHistory.filter((entry) => entry.status === status).length;
+    return counts;
+  }, {});
+  const markedAttendance = Object.values(attendanceCounts).reduce((total, count) => total + count, 0);
+  const attendanceRate = markedAttendance ? Math.round((attendanceCounts.Present / markedAttendance) * 100) : 0;
+
+  const updates = [
+    ...(data.notices || []).map((notice) => ({
+      id: "notice-" + notice.id,
+      title: notice.title || "Academy notice",
+      description: notice.message || notice.description || "",
+      type: UPDATE_TYPES.includes(notice.type) ? notice.type : "General",
+      targetType: "academy",
+      targetName: "All students",
+      date: notice.createdAt || notice.date,
+      author: notice.author || "Academy Administration",
+    })),
+    ...(data.assignments || []).map((assignment) => ({
+      ...assignment,
+      description: assignment.description || "",
+      type: UPDATE_TYPES.includes(assignment.type) ? assignment.type : "Assignment",
+      date: assignment.createdAt || assignment.date,
+      targetName: assignment.targetName || assignment.target || "All academy",
+      author: assignment.author || "Faculty",
+    })),
+  ].filter((item) => {
+    if (item.targetType === "course") {
+      return studentCourseNames.some((course) => normalize(course) === normalize(item.targetId || item.targetName));
+    }
+    if (item.targetType === "batch") {
+      return Boolean(studentRecord && (
+        item.targetId === studentRecord.batch
+        || item.targetName === studentRecord.batch
+        || courseDetails.some((course) => course.batch?.id === item.targetId || course.batch?.id === item.targetName)
+      ));
+    }
+    return true;
+  }).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const visibleCourses = courseDetails.filter((course) => !query || normalize([course.name, course.id, course.batch?.id, course.batch?.days, course.batch?.time, course.teacher?.name].join(" ")).includes(query));
+  const visibleUpdates = updates.filter((item) => (updateType === "All" || item.type === updateType)
+    && (!query || normalize([item.title, item.description, item.type, item.targetName, item.author].join(" ")).includes(query)));
+  const visibleAttendance = attendanceHistory.filter((item) => !query || normalize([item.date, item.status, item.batchName, item.remark].join(" ")).includes(query));
+  const feeMatchesSearch = !query || normalize([
+    feeStatus,
+    studentRecord?.id,
+    latestPayment?.id,
+    latestPayment?.date,
+    ...paymentHistory.flatMap((payment) => [payment.id, payment.date, payment.timestamp]),
+    studentCourseNames.join(" "),
+    COURSE_FEE,
+  ].join(" ")).includes(query);
+  const activeUpdates = updates.filter((item) => !item.archived);
+
+  function printStudent(mode) {
+    setPrintMode(mode);
+  }
+
+  function signOut() {
+    if (typeof onSignOut === "function") onSignOut();
+    else window.location.assign("/login");
+  }
+
+  return (
+    <div className="student-dashboard min-h-screen w-full overflow-x-hidden bg-[#f3f6fb] text-slate-800" data-print-mode={printMode}>
+      <style>{CSS}</style>
+      <header className="no-print sticky top-0 z-40 border-b border-white/10 bg-[#082B59]/95 text-white shadow-xl backdrop-blur-2xl">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
+              {logoFailed ? <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-sm font-black text-[#082B59]">OA</span> : <img src={academyLogo} alt="Oxford Academy crest" className="h-full w-full object-contain" onError={() => setLogoFailed(true)} />}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black sm:text-base">Oxford Computer Center</p>
+              <p className="hidden text-[10px] text-blue-200 sm:block">Oxford Academy Nushki · Est. 2015</p>
+              <p className="hidden text-[10px] text-[#F5B91B] xl:block">{MOTTO}</p>
+            </div>
+          </div>
+          <label className="hidden min-w-0 max-w-md flex-1 lg:block">
+            <span className="sr-only">Search courses, schedule, attendance, fees, and notices</span>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300" placeholder="Search courses, attendance, notices..." />
+          </label>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden rounded-xl border border-[#F5B91B]/35 bg-white/5 px-3 py-2 text-right text-[10px] leading-4 text-blue-100 md:block"><span className="block font-black text-[#F5B91B]">Student Portal · Live</span>{todayLabel}</div>
+            <button type="button" onClick={() => window.location.assign("/")} className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-bold transition hover:bg-white/10 sm:px-4 sm:text-sm">Home</button>
+            <button type="button" onClick={signOut} disabled={isSigningOut} className="min-h-11 rounded-xl bg-[#F5B91B] px-3 text-xs font-black text-[#082B59] transition hover:bg-yellow-300 disabled:opacity-60 sm:px-4 sm:text-sm">{isSigningOut ? "Signing out…" : "Sign out"}</button>
+          </div>
+        </div>
+        <div className="px-4 pb-3 sm:px-6 lg:hidden"><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search courses, schedule, attendance, fees, and notices" className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300" placeholder="Search courses, attendance, notices..." /></div>
+        <nav className="student-scroll flex gap-2 overflow-x-auto px-4 pb-3 sm:px-6 lg:mx-auto lg:max-w-[1600px] lg:px-8" aria-label="Student dashboard sections">
+          {TABS.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={activeTab === tab.id ? "page" : undefined} className={"min-h-11 shrink-0 rounded-xl px-4 text-xs font-bold transition sm:text-sm " + (activeTab === tab.id ? "bg-white text-[#082B59] shadow-lg" : "bg-white/10 text-blue-100 hover:bg-white/20")}><span className="mr-2 text-[#F5B91B]">{tab.mark}</span>{tab.label}</button>)}
+        </nav>
+      </header>
+
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {signOutError && <div role="alert" className="no-print mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{signOutError}</div>}
+        <section className="no-print student-enter mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="min-w-0">
+            <p className="mb-2 text-[10px] font-black uppercase tracking-[.22em] text-cyan-700">Oxford Academy · Student Learning Portal</p>
+            <h1 className="break-words text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">Welcome, {studentName}</h1>
+            <p className="mt-2 break-words text-sm text-slate-500">Student ID: {studentId} · {studentEmail}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => { setActiveTab("fees"); setDialog({ type: "receipt" }); }} disabled={!studentRecord} className={PRIMARY_BUTTON + " disabled:cursor-not-allowed disabled:opacity-50"}>View Fee Receipt</button>
+            <button type="button" onClick={() => setActiveTab("attendance")} className={SECONDARY_BUTTON}>Check Attendance</button>
+            <button type="button" onClick={() => printStudent("summary")} className={SECONDARY_BUTTON}>Print Student Summary</button>
+          </div>
+        </section>
+
+        {activeTab === "overview" && <section key="overview" className="student-enter space-y-6">
+          <div className="no-print grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Metric label="Enrolled Course(s)" value={studentRecord ? studentCourseNames.length : "—"} detail={studentCourseNames.length ? studentCourseNames.join(", ") : "Waiting for enrollment approval"} mark="▤" tone="navy" />
+            <Metric label="Attendance Rate" value={studentRecord && markedAttendance ? String(attendanceRate) + "%" : "—"} detail={(attendanceCounts.Present || 0) + " present · " + markedAttendance + " recorded"} mark="✓" tone="cyan" />
+            <Metric label="Fee Status" value={studentRecord ? "Rs. " + COURSE_FEE.toLocaleString() : "Pending"} detail={studentRecord ? feeStatus : "Shown after enrollment"} mark="₨" tone={feeStatus === "Paid" ? "gold" : "slate"} />
+            <Metric label="Active Assignments / Notices" value={activeUpdates.length} detail="From faculty and academy administration" mark="▣" tone="slate" />
+          </div>
+          {!studentRecord && <div className="no-print rounded-[22px] border border-[#F5B91B]/50 bg-amber-50 p-5 sm:p-6" role="status"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F5B91B]/25 font-black text-[#082B59]">i</span><div className="min-w-0"><h2 className="font-black text-[#082B59]">Enrollment is awaiting confirmation</h2><p className="mt-1 text-sm leading-6 text-slate-600">Your account is signed in, but there is not yet an approved student record linked to it. Once the academy approves your admission, your course, batch, attendance, and fee information will appear here automatically.</p></div></div></div>}
+          <div className="grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
+            <Panel className="no-print">
+              <Heading eyebrow="Academic & fee snapshot" title="My Enrollment" description="Your enrollment details update from the academy register." />
+              {studentRecord ? <><div className="grid gap-3 sm:grid-cols-2"><Tile label="Student ID" value={studentId} /><Tile label="Student name" value={studentName} /><Tile label="Course" value={studentCourseNames.join(", ") || "Course pending"} /><Tile label="Batch / shift" value={studentRecord.batch || "Batch assignment pending"} /><Tile label="Enrollment date" value={formatDate(studentRecord.enrollmentDate || studentRecord.admissionDate)} /><div className="min-w-0 rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Fee account</p><div className="mt-1 flex flex-wrap items-center gap-2"><span className="text-sm font-bold text-slate-800">Rs. {COURSE_FEE.toLocaleString()}</span><Badge value={feeStatus} /></div></div></div><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => { setActiveTab("fees"); setDialog({ type: "receipt" }); }} className={PRIMARY_BUTTON}>View Fee Receipt</button><button type="button" onClick={() => setActiveTab("attendance")} className={SECONDARY_BUTTON}>Check Attendance</button></div></> : <Empty title="Student details will appear after approval" message="No student record is being assumed or generated for this account." />}
+            </Panel>
+            <Panel className="no-print border-[#F5B91B]/35">
+              <Heading eyebrow="Classroom noticeboard" title="Latest Updates" description="Recent class assignments and academy announcements." action={<button type="button" onClick={() => setActiveTab("updates")} className="min-h-11 font-black text-cyan-700">View all →</button>} />
+              {activeUpdates.length ? <div className="space-y-3">{activeUpdates.slice(0, 4).map((item) => <button key={item.id} type="button" onClick={() => setDialog({ type: "update", item })} className="block w-full rounded-xl border border-slate-100 p-3 text-left transition hover:border-[#F5B91B]/50 hover:bg-slate-50"><div className="flex flex-wrap items-start justify-between gap-2"><span className="break-words text-sm font-black text-[#082B59]">{item.title}</span><Badge value={item.type} /></div><p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{item.description || "Open to view update details."}</p><span className="mt-2 block text-[10px] font-bold text-slate-400">{item.author} · {formatDate(item.date)}</span></button>)}</div> : <Empty title="No current updates" message="New assignments and academy notices will show here." />}
+            </Panel>
+          </div>
+          <Panel className="no-print">
+            <Heading eyebrow="Timetable preview" title="Course Schedule" description="Batch timing and lab allocation from the academy schedule." action={<button type="button" onClick={() => setActiveTab("courses")} className="min-h-11 font-black text-cyan-700">My courses →</button>} />
+            {courseDetails.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{courseDetails.slice(0, 3).map((course) => <article key={course.name} className="rounded-2xl border border-slate-100 bg-slate-50 p-4"><div className="flex items-start justify-between gap-2"><h3 className="break-words font-black text-[#082B59]">{course.name}</h3><Badge value={feeStatus} /></div><p className="mt-3 text-xs text-slate-600">{course.batch?.days || "Schedule pending"} · {course.batch?.time || "Class time pending"}</p><p className="mt-1 text-xs text-slate-500">{course.batch?.room || "Lab allocation pending"}</p></article>)}</div> : <Empty title="No course schedule yet" message="Your schedule will appear when your admission is approved and a course is assigned." />}
+          </Panel>
+        </section>}
+
+        {activeTab === "courses" && <section key="courses" className="no-print student-enter">
+          <Heading eyebrow="Learning plan" title="My Courses & Schedule" description="Your assigned modules, class times, faculty, and standard course fee." />
+          {visibleCourses.length ? <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{visibleCourses.map((course) => {
+            const completion = course.batch ? Number(syllabusProgress[course.batch.id] || 0) : null;
+            return <article key={course.name} className="flex min-w-0 flex-col rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#F5B91B]/50 hover:shadow-lg">
+              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-cyan-700">Oxford Academy · Enrolled course</p><h3 className="mt-2 break-words text-lg font-black text-[#082B59]">{course.name}</h3></div><Badge value="Active" /></div>
+              <div className="mt-4 grid grid-cols-2 gap-2"><Tile label="Batch" value={course.batch?.id || studentRecord?.batch || "Not assigned"} /><Tile label="Days" value={course.batch?.days || "To be confirmed"} /><Tile label="Class time" value={course.batch?.time || "To be confirmed"} /><Tile label="Lab / room" value={course.batch?.room || "To be assigned"} /><Tile label="Instructor" value={course.teacher?.name || "Faculty assignment pending"} /><Tile label="Course fee" value={"Rs. " + COURSE_FEE.toLocaleString()} /></div>
+              <div className="mt-4 rounded-xl border border-cyan-100 bg-cyan-50/60 p-4"><div className="flex items-center justify-between gap-2"><p className="text-xs font-black text-[#082B59]">Syllabus progress</p><strong className="text-sm text-cyan-800">{completion === null ? "Not available" : String(completion) + "%"}</strong></div>{completion !== null && <div className="mt-3 h-2 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-[#16B8E8] transition-all" style={{ width: Math.max(0, Math.min(100, completion)) + "%" }} /></div>}<p className="mt-2 text-xs text-slate-500">Updated by your instructor.</p></div>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-4"><span className="text-xs font-bold text-slate-600">Fee status</span><Badge value={feeStatus} /></div>
+            </article>;
+          })}</div> : <Empty title={studentRecord ? "No courses match your search" : "No linked enrollment yet"} message={studentRecord ? "Try another course, batch, or instructor search." : "Courses will appear after an administrator approves and links your student record."} />}
+        </section>}
+
+        {activeTab === "attendance" && <section key="attendance" className="no-print student-enter">
+          <Heading eyebrow="Class participation" title="Attendance Record" description="Attendance is shown from the faculty class register and syncs as it is updated." />
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{[...STATUS_LIST.map((status) => ({ label: status, value: attendanceCounts[status] || 0 })), { label: "Attendance %", value: markedAttendance ? String(attendanceRate) + "%" : "—" }].map((item) => <div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold text-slate-500">{item.label}</p><p className="mt-2 text-2xl font-black text-[#082B59]">{item.value}</p></div>)}</div>
+          {!studentRecord ? <Empty title="Attendance is not available yet" message="Your attendance record will be linked after your admission is approved." /> : visibleAttendance.length ? <>
+            <div className="hidden overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm lg:block"><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-4">Date</th><th className="px-4 py-4">Course / Batch</th><th className="px-4 py-4">Status</th><th className="px-4 py-4">Remark</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleAttendance.map((entry, index) => <tr key={entry.date + "-" + entry.batchId + "-" + index} className="transition hover:bg-slate-50"><td className="px-4 py-4 text-sm font-semibold">{formatDate(entry.date)}</td><td className="px-4 py-4 text-sm">{entry.batchName}</td><td className="px-4 py-4"><Badge value={entry.status} /></td><td className="max-w-xs px-4 py-4 break-words text-sm text-slate-500">{entry.remark || "—"}</td></tr>)}</tbody></table></div></div>
+            <div className="space-y-3 lg:hidden">{visibleAttendance.map((entry, index) => <article key={entry.date + "-" + entry.batchId + "-" + index} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-black text-[#082B59]">{formatDate(entry.date)}</p><p className="mt-1 text-xs text-slate-500">{entry.batchName}</p></div><Badge value={entry.status} /></div>{entry.remark && <p className="mt-3 break-words text-sm leading-6 text-slate-600">{entry.remark}</p>}</article>)}</div>
+          </> : <Empty title={query ? "No attendance matches your search" : "No attendance sessions recorded"} message={query ? "Try searching by date, batch, status, or remark." : "Your instructor's attendance entries will appear here after a class is marked."} />}
+        </section>}
+
+        {activeTab === "updates" && <section key="updates" className="no-print student-enter">
+          <Heading eyebrow="Classroom communication" title="Assignments & Notices" description="Read instructions, class tasks, and academy announcements." />
+          <div className="student-scroll mb-5 flex gap-2 overflow-x-auto pb-2" aria-label="Filter update type">{UPDATE_TYPES.map((type) => <button key={type} type="button" onClick={() => setUpdateType(type)} aria-pressed={updateType === type} className={"min-h-11 shrink-0 rounded-full px-4 text-xs font-bold transition " + (updateType === type ? "bg-[#082B59] text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-cyan-300")}>{type}</button>)}</div>
+          {visibleUpdates.length ? <div className="grid gap-4 xl:grid-cols-2">{visibleUpdates.map((item) => <article key={item.id} className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#F5B91B]/50 hover:shadow-md"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><Badge value={item.type} /><h3 className="mt-3 break-words text-lg font-black text-[#082B59]">{item.title}</h3></div><button type="button" onClick={() => setDialog({ type: "update", item })} className={SECONDARY_BUTTON}>Read details</button></div><p className="mt-3 line-clamp-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{item.description}</p><div className="mt-4 grid gap-2 sm:grid-cols-3"><Tile label="Target" value={item.targetName} /><Tile label="Posted by" value={item.author} /><Tile label={item.dueDate ? "Due date" : "Posted"} value={formatDate(item.dueDate || item.date)} /></div></article>)}</div> : <Empty title="No updates found" message={query || updateType !== "All" ? "Change the search phrase or update type filter." : "Faculty assignments and academy announcements will appear here."} />}
+        </section>}
+
+        {activeTab === "fees" && <section key="fees" className="no-print student-enter">
+          <Heading eyebrow="Student account" title="Fee & Receipt" description="Course fees follow the academy standard of Rs. 1,000 per course." />
+          {!studentRecord ? <Empty title="Fee account is pending enrollment" message="A fee record is created by the academy after your admission is approved." /> : !feeMatchesSearch ? <Empty title="No fee record matches your search" message="Search by payment status, student ID, receipt reference, date, course, or amount." /> : <div className="grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
+            <Panel className="border-[#F5B91B]/40">
+              <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-cyan-700">Standard course fee</p><h3 className="mt-2 text-3xl font-black tracking-tight text-[#082B59]">Rs. {COURSE_FEE.toLocaleString()}</h3><p className="mt-1 text-sm text-slate-500">PKR 1,000 · {studentCourseNames.join(", ") || "Course assignment pending"}</p></div><Badge value={feeStatus} /></div>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2"><Tile label="Student" value={studentName} /><Tile label="Student ID" value={studentId} /><Tile label="Fee status" value={feeStatus} /><Tile label="Payment reference" value={latestPayment?.id || (feeStatus === "Due" ? "No payment receipt issued" : "Payment logged; reference unavailable")} /><Tile label="Payment date" value={latestPayment?.timestamp || (latestPayment?.date ? formatDate(latestPayment.date) : "Not paid yet")} /><Tile label="Course / batch" value={studentCourseNames.join(", ") + " · " + (studentRecord.batch || "Batch pending")} /></div>
+              <button type="button" onClick={() => setDialog({ type: "receipt" })} className={PRIMARY_BUTTON + " mt-5"}>Open Printable Fee Receipt</button>
+            </Panel>
+            <Panel>
+              <Heading eyebrow="Payment history" title="Receipts & Status" description="Payment history is preserved in the academy fee ledger." />
+              {paymentHistory.length ? <div className="space-y-3">{[...paymentHistory].reverse().map((payment, index) => <article key={payment.id || String(payment.date) + "-" + index} className="rounded-xl border border-slate-100 bg-slate-50 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="break-all text-sm font-black text-[#082B59]">{payment.id || "Payment recorded"}</p><p className="mt-1 text-xs text-slate-500">{payment.timestamp || formatDate(payment.date)}</p></div><Badge value="Paid" /></div><p className="mt-3 text-sm font-bold text-slate-700">Amount: Rs. {COURSE_FEE.toLocaleString()}</p></article>)}</div> : <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5"><Badge value={feeStatus} /><p className="mt-3 text-sm leading-6 text-slate-600">{feeStatus === "Due" ? "No payment receipt has been issued yet. Visit the academy office for payment assistance." : "A receipt record will appear here when payment is logged."}</p></div>}
+            </Panel>
+          </div>}
+        </section>}
+
+        <footer className="no-print mt-10 border-t border-slate-200 py-6 text-center"><p className="text-xs font-bold text-slate-500">OXFORD COMPUTER CENTER & OXFORD ACADEMY · NUSHKI</p><p className="mt-1 text-[11px] text-slate-400">{MOTTO}</p><p className="mt-1 text-[10px] font-semibold text-slate-400">Student Learning Portal · Est. 2015</p></footer>
+
+        <section className="student-report-area hidden bg-white p-8 text-slate-900">
+          <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Student Academic Summary · {todayLabel}</p><p className="mt-1">{MOTTO}</p></header>
+          <h2 className="mt-5 text-xl font-bold">{studentName}</h2><p className="mt-1">{studentEmail} · Student ID: {studentId}</p>
+          <h3 className="mt-5 font-bold">Enrollment & Fee</h3><p className="mt-2">Courses: {studentCourseNames.join(", ") || "Awaiting enrollment"}</p><p>Batch: {studentRecord?.batch || "Not assigned"} · Fee: Rs. {COURSE_FEE.toLocaleString()} · Status: {feeStatus}</p>
+          <h3 className="mt-5 font-bold">Attendance</h3><p>{attendanceCounts.Present || 0} present, {attendanceCounts.Absent || 0} absent, {attendanceCounts.Late || 0} late, {attendanceCounts.Excused || 0} excused · Overall: {markedAttendance ? String(attendanceRate) + "%" : "No records"}</p>
+          <h3 className="mt-5 font-bold">Course Schedule</h3>{courseDetails.map((course) => <p key={course.name} className="mt-2">{course.name} · {course.batch?.id || studentRecord?.batch || "Batch pending"} · {course.batch?.days || "Schedule pending"} · {course.batch?.time || "Time pending"}</p>)}
+          <h3 className="mt-5 font-bold">Assignments & Notices</h3>{activeUpdates.map((item) => <p key={item.id} className="mt-2">{item.type}: {item.title} · {item.targetName} · {formatDate(item.dueDate || item.date)}</p>)}{!activeUpdates.length && <p className="mt-2">No current notices or assignments.</p>}
+        </section>
+
+        {printMode === "receipt" && studentRecord && <section className="student-receipt-area hidden bg-white p-8 text-slate-900">
+          <header className="flex items-center gap-4 border-b-2 border-[#F5B91B] pb-5"><div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl border border-slate-200 p-2">{logoFailed ? <span className="font-black text-[#082B59]">OA</span> : <img src={academyLogo} alt="Oxford Academy crest" className="h-full w-full object-contain" onError={() => setLogoFailed(true)} />}</div><div><h1 className="text-xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1 text-sm">{MOTTO}</p><p className="mt-1 text-xs">Official Student Fee {feeStatus === "Paid" ? "Receipt" : "Statement"}</p></div></header>
+          <h2 className="mt-6 text-2xl font-black">{feeStatus === "Paid" ? "Fee Receipt" : "Fee Statement"}</h2>
+          <div className="mt-5 grid grid-cols-2 gap-3">{[
+            ["Receipt reference", latestPayment?.id || (feeStatus === "Due" ? "No payment receipt issued" : "Payment reference unavailable")],
+            ["Date", latestPayment?.timestamp || (latestPayment?.date ? formatDate(latestPayment.date) : formatDate(studentRecord.enrollmentDate || studentRecord.admissionDate))],
+            ["Student name", studentName],
+            ["Student ID", studentId],
+            ["Course", studentCourseNames.join(", ") || "Course pending"],
+            ["Batch", studentRecord.batch || "Not assigned"],
+            ["Amount", "Rs. " + COURSE_FEE.toLocaleString() + " (PKR 1000)"],
+            ["Payment status", feeStatus],
+          ].map(([label, value]) => <div key={label} className="rounded-lg border border-slate-200 p-3"><p className="text-xs uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 break-words font-bold">{value}</p></div>)}</div>
+          <p className="mt-8 border-t border-slate-200 pt-4 text-xs text-slate-500">{feeStatus === "Paid" ? "Payment recorded in the Oxford Academy fee ledger." : "This statement confirms the standard fee amount. It is not proof of payment."}</p>
+        </section>}
+      </main>
+
+      {dialog?.type === "update" && <Modal title={dialog.item.title} onClose={() => setDialog(null)}>
+        <div className="flex flex-wrap items-center gap-2"><Badge value={dialog.item.type} /><span className="text-xs font-semibold text-slate-500">{dialog.item.author} · {formatDate(dialog.item.date)}</span></div>
+        <div className="mt-4 rounded-2xl bg-slate-50 p-4"><p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{dialog.item.description || "No additional instructions were provided."}</p></div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2"><Tile label="Target" value={dialog.item.targetName} /><Tile label={dialog.item.dueDate ? "Due date" : "Posted"} value={formatDate(dialog.item.dueDate || dialog.item.date)} /></div>
+      </Modal>}
+
+      {dialog?.type === "receipt" && studentRecord && <Modal title={feeStatus === "Paid" ? "Printable Fee Receipt" : "Fee Statement Preview"} onClose={() => setDialog(null)}>
+        <div className="rounded-2xl border border-[#F5B91B]/45 bg-[#082B59] p-5 text-white"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-cyan-200">Oxford Academy · Fee ledger</p><h3 className="mt-2 text-2xl font-black">Rs. {COURSE_FEE.toLocaleString()}</h3><p className="mt-1 text-sm text-blue-100">{studentCourseNames.join(", ") || "Course pending"}</p></div><Badge value={feeStatus} /></div></div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2"><Tile label="Receipt reference" value={latestPayment?.id || (feeStatus === "Due" ? "No payment receipt issued" : "Payment reference unavailable")} /><Tile label="Date" value={latestPayment?.timestamp || (latestPayment?.date ? formatDate(latestPayment.date) : formatDate(studentRecord.enrollmentDate || studentRecord.admissionDate))} /><Tile label="Student" value={studentName} /><Tile label="Student ID" value={studentId} /><Tile label="Course & batch" value={studentCourseNames.join(", ") + " · " + (studentRecord.batch || "Not assigned")} /><Tile label="Payment status" value={feeStatus} /></div>
+        {feeStatus === "Due" && <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">This is a fee statement preview, not a payment receipt. A receipt reference will appear after the academy records your payment.</p>}
+        <div className="mt-5 flex justify-end"><button type="button" onClick={() => printStudent("receipt")} className={PRIMARY_BUTTON}>Print {feeStatus === "Paid" ? "Receipt" : "Statement"}</button></div>
+      </Modal>}
+    </div>
+  );
+}
