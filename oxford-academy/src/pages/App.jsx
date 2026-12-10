@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
+import { resolveAccountRole } from "../lib/accountRoles";
 
 const AdminDashboard = lazy(() => import("./AdminDashboard"));
 const Home = lazy(() => import("./Home"));
@@ -36,22 +37,29 @@ function PublicLanding() {
         setRoleResolved(false);
       }
 
-      try {
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", userId)
-          .single();
+      let profile = null;
+      const retryDelays = [0, 350, 800, 1400];
+      for (const delay of retryDelays) {
+        if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
         if (!active || currentRequest !== requestId) return;
-        const role = String(data?.role || "").trim().toLowerCase();
-        setIsAdministrator(!error && (role === "admin" || role === "administrator"));
-        setRoleResolved(true);
-      } catch {
-        if (active && currentRequest === requestId) {
-          setIsAdministrator(false);
-          setRoleResolved(true);
+        try {
+          const { data, error } = await supabase
+            .from("profiles")
+            .select("id, role")
+            .eq("id", userId)
+            .maybeSingle();
+          if (!error && data) {
+            profile = data;
+            if (data.id === userId && String(data.role || "").trim()) break;
+          }
+        } catch {
+          // Retry transient/profile creation delays before using a verified account fallback.
         }
       }
+      if (!active || currentRequest !== requestId) return;
+      const role = resolveAccountRole(session.user, profile);
+      setIsAdministrator(role === "admin");
+      setRoleResolved(true);
     }
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {

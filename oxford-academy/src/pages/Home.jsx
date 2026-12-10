@@ -28,7 +28,7 @@ const ACADEMY = {
 
 const DEVELOPER = {
   name: "Muhammed Muzamil",
-  specialty: "System Design & Web Architecture",
+  specialty: "Web Developer and Software Engineer",
   email: "Muhammedmuzamil104@gmail.com",
   phone: "03196678064",
 };

@@ -1,5 +1,6 @@
 import { lazy, useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
+import { getTrustedStaffRole, resolveAccountRole } from './lib/accountRoles';
 import logo from './assets/oxford-logo.png';
 
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -97,34 +98,54 @@ export default function Login({ initialMode = 'login' }) {
     if (!userId) return undefined;
 
     let cancelled = false;
+    async function loadProfileWithRetry() {
+      let matchingProfile = null;
+      let mismatchedProfile = null;
+      let lastError = null;
+      const retryDelays = [0, 350, 800, 1400];
 
-    supabase
-      .from('profiles')
-      .select('id, full_name, role')
-      .eq('id', userId)
-      .single()
-      .then(({ data, error: queryError }) => {
+      for (const delay of retryDelays) {
+        if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
         if (cancelled) return;
-        if (queryError) {
-          setProfileState({
-            userId,
-            profile: null,
-            error: queryError.code === 'PGRST116'
-              ? 'Your profile has not been created yet. Please try again in a moment or contact the school office.'
-              : `Could not load your profile: ${queryError.message}`,
-          });
-        } else {
-          setProfileState({ userId, profile: data, error: '' });
+
+        try {
+          const { data, error: queryError } = await supabase
+            .from('profiles')
+            .select('id, full_name, role')
+            .eq('id', userId)
+            .maybeSingle();
+          if (queryError) {
+            lastError = queryError;
+            continue;
+          }
+          if (data) {
+            if (data.id !== userId) {
+              mismatchedProfile = data;
+              continue;
+            }
+            matchingProfile = data;
+            if (String(data.role || '').trim()) break;
+          }
+        } catch (queryError) {
+          lastError = queryError;
         }
-      })
-      .catch((queryError) => {
-        if (cancelled) return;
-        setProfileState({
-          userId,
-          profile: null,
-          error: `Could not load your profile: ${queryError?.message || 'Please try again.'}`,
-        });
-      });
+      }
+
+      if (cancelled) return;
+      const loadedProfile = matchingProfile || mismatchedProfile;
+      const profileMessage = matchingProfile
+        ? ''
+        : mismatchedProfile
+          ? 'The loaded profile did not match this signed-in account. Please try again or contact the school office.'
+        : lastError?.code === 'PGRST116'
+          ? 'Your profile has not been created yet. Please try again in a moment or contact the school office.'
+          : lastError
+            ? `Could not load your profile: ${lastError.message || 'Please try again.'}`
+            : 'Your profile has not been created yet. Please try again in a moment or contact the school office.';
+      setProfileState({ userId, profile: loadedProfile, error: profileMessage });
+    }
+
+    void loadProfileWithRetry();
 
     return () => {
       cancelled = true;
@@ -255,15 +276,28 @@ export default function Login({ initialMode = 'login' }) {
 
   const displayName =
     profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || '';
-  const roleKey = profile?.role ? String(profile.role).trim().toLowerCase() : '';
+  const matchingProfile = Boolean(userId && profile?.id === userId);
+  const roleKey = resolveAccountRole(user, matchingProfile ? profile : null);
+  const trustedRole = getTrustedStaffRole(user);
+  const resolvedProfile = matchingProfile
+    ? { ...profile, role: roleKey || profile.role }
+    : trustedRole && roleKey === trustedRole
+      ? {
+        id: userId,
+        full_name: displayName,
+        email: user?.email || '',
+        role: trustedRole,
+        identity_fallback: true,
+      }
+      : null;
   const isAdministrator = roleKey === 'admin' || roleKey === 'administrator';
-  const isTeacher = roleKey === 'teacher' || roleKey === 'faculty' || roleKey === 'instructor';
-  const isStudent = roleKey === 'student' || roleKey === 'learner';
+  const isTeacher = roleKey === 'teacher';
+  const isStudent = roleKey === 'student';
   const hasKnownRole = Object.prototype.hasOwnProperty.call(ROLE_LABELS, roleKey);
   const roleLabel = hasKnownRole ? ROLE_LABELS[roleKey] : profile?.role || 'No role assigned';
-  const isCurrentUserProfile = Boolean(userId && profile?.id === userId);
+  const isCurrentUserProfile = Boolean(userId && (matchingProfile || (!profile && resolvedProfile?.id === userId)));
 
-  if (authReady && user && !profileLoading && profile && isCurrentUserProfile && isAdministrator) {
+  if (authReady && user && !profileLoading && resolvedProfile && isCurrentUserProfile && isAdministrator) {
     return (
       <AdminDashboard
         onSignOut={handleSignOut}
@@ -273,11 +307,11 @@ export default function Login({ initialMode = 'login' }) {
     );
   }
 
-  if (authReady && user && !profileLoading && profile && isCurrentUserProfile && isTeacher) {
+  if (authReady && user && !profileLoading && resolvedProfile && isCurrentUserProfile && isTeacher) {
     return (
       <TeacherDashboard
         user={user}
-        profile={profile}
+        profile={resolvedProfile}
         onSignOut={handleSignOut}
         isSigningOut={busy === 'signout'}
         signOutError={busy === 'signout' ? '' : error}
@@ -285,11 +319,11 @@ export default function Login({ initialMode = 'login' }) {
     );
   }
 
-  if (authReady && user && !profileLoading && profile && isCurrentUserProfile && isStudent) {
+  if (authReady && user && !profileLoading && resolvedProfile && isCurrentUserProfile && isStudent) {
     return (
       <StudentDashboard
         user={user}
-        profile={profile}
+        profile={resolvedProfile}
         onSignOut={handleSignOut}
         isSigningOut={busy === 'signout'}
         signOutError={busy === 'signout' ? '' : error}
@@ -583,8 +617,9 @@ const styles = `
 
 .oa-logo {
   display: block;
-  width: clamp(72px, 12vh, 108px);
-  height: clamp(72px, 12vh, 108px);
+  width: clamp(76px, 12.4vh, 112px);
+  height: clamp(76px, 12.4vh, 112px);
+  margin-top: -4px;
   max-width: 100%;
   object-fit: contain;
   filter: drop-shadow(0 6px 10px rgba(6, 19, 58, 0.25));
@@ -840,14 +875,14 @@ const styles = `
 }
 
 @media (min-height: 740px) {
-  .oa-logo { width: clamp(82px, 11vh, 118px); height: clamp(82px, 11vh, 118px); }
+  .oa-logo { width: clamp(86px, 12vh, 124px); height: clamp(86px, 12vh, 124px); }
 }
 
 @media (max-height: 760px) and (min-width: 600px) {
   .oa-page { padding-top: 10px; padding-bottom: 10px; }
   .oa-card { padding: 16px 26px; }
   .oa-header { gap: 5px; margin-bottom: 2px; }
-  .oa-logo { width: 68px; height: 68px; }
+  .oa-logo { width: 74px; height: 74px; }
   .oa-title { font-size: 1.32rem; }
   .oa-subtitle { margin-bottom: 8px; font-size: 0.88rem; }
   .oa-tabs { margin-bottom: 8px; }
@@ -865,7 +900,7 @@ const styles = `
   .oa-page { padding-top: 8px; padding-bottom: 8px; }
   .oa-card { padding: 16px 18px; }
   .oa-header { gap: 4px; margin-bottom: 2px; }
-  .oa-logo { width: 60px; height: 60px; }
+  .oa-logo { width: 64px; height: 64px; }
   .oa-title { font-size: 1.22rem; }
   .oa-subtitle { margin-bottom: 8px; font-size: 0.88rem; }
   .oa-tabs { margin-bottom: 8px; }
