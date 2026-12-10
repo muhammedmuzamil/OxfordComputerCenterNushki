@@ -1,122 +1,20 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
+import {
+  loadAdminData,
+  saveAdminData,
+  subscribeAdminData,
+} from "../lib/admissionsStore";
 
-const NAVY = "#082B59";
-const GOLD = "#F5B91B";
-const CYAN = "#16B8E8";
+const COURSE_FEE = 1000;
 
-const initialStudents = [
-  {
-    id: "STU-001",
-    name: "Ahmed Baloch",
-    father: "Muhammad Baloch",
-    dob: "2007-04-12",
-    qualification: "Matric",
-    phone: "03001234567",
-    course: "Basic Computer",
-    batch: "BC-01",
-    fee: 3000,
-    feeStatus: "Due",
-    dueDate: "2026-12-15",
-    history: [],
-  },
-  {
-    id: "STU-002",
-    name: "Fatima Khan",
-    father: "Abdul Khan",
-    dob: "2006-08-20",
-    qualification: "Intermediate",
-    phone: "03011234567",
-    course: "Graphic Designing",
-    batch: "GD-01",
-    fee: 4500,
-    feeStatus: "Paid",
-    dueDate: "2026-12-10",
-    history: [
-      {
-        id: "OXF-REC-20261201-001",
-        amount: 4500,
-        date: "2026-12-01",
-      },
-    ],
-  },
-  {
-    id: "STU-003",
-    name: "Bilal Ahmed",
-    father: "Naseer Ahmed",
-    dob: "2005-02-11",
-    qualification: "Matric",
-    phone: "03021234567",
-    course: "Video Editing",
-    batch: "VE-01",
-    fee: 5000,
-    feeStatus: "Due",
-    dueDate: "2026-12-08",
-    history: [],
-  },
-  {
-    id: "STU-004",
-    name: "Ayesha Noor",
-    father: "Khalid Noor",
-    dob: "2007-09-04",
-    qualification: "Intermediate",
-    phone: "03031234567",
-    course: "Web Development",
-    batch: "WD-01",
-    fee: 6000,
-    feeStatus: "Paid",
-    dueDate: "2026-12-12",
-    history: [],
-  },
-];
-
-const initialAdmissions = [
-  {
-    id: "ADM-001",
-    name: "Hassan Ali",
-    father: "Ali Muhammad",
-    phone: "03001230000",
-    course: "Web Development",
-    batch: "WD-01",
-    date: "2026-12-09",
-    qualification: "Intermediate",
-    status: "New",
-  },
-  {
-    id: "ADM-002",
-    name: "Maryam Bibi",
-    father: "Abdul Rehman",
-    phone: "03011230000",
-    course: "Graphic Designing",
-    batch: "GD-01",
-    date: "2026-12-08",
-    qualification: "Matric",
-    status: "Under Review",
-  },
-  {
-    id: "ADM-003",
-    name: "Usman Khan",
-    father: "Akbar Khan",
-    phone: "03021230000",
-    course: "Basic Computer",
-    batch: "BC-01",
-    date: "2026-12-07",
-    qualification: "Matric",
-    status: "Approved",
-  },
-  {
-    id: "ADM-004",
-    name: "Sana Baloch",
-    father: "Rahim Baloch",
-    phone: "03031230000",
-    course: "Video Editing",
-    batch: "VE-01",
-    date: "2026-12-06",
-    qualification: "Intermediate",
-    status: "Waitlisted",
-  },
-];
+function toLocalDateISO(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 const initialBatches = [
   {
@@ -126,7 +24,7 @@ const initialBatches = [
     days: "Mon, Wed, Fri",
     time: "09:00 AM – 10:30 AM",
     capacity: 25,
-    enrolled: 18,
+    enrolled: 0,
   },
   {
     id: "GD-01",
@@ -135,7 +33,7 @@ const initialBatches = [
     days: "Mon, Tue, Thu",
     time: "11:00 AM – 12:30 PM",
     capacity: 20,
-    enrolled: 14,
+    enrolled: 0,
   },
   {
     id: "VE-01",
@@ -144,7 +42,7 @@ const initialBatches = [
     days: "Tue, Thu, Sat",
     time: "02:00 PM – 03:30 PM",
     capacity: 20,
-    enrolled: 12,
+    enrolled: 0,
   },
   {
     id: "WD-01",
@@ -153,7 +51,7 @@ const initialBatches = [
     days: "Mon, Wed, Sat",
     time: "03:30 PM – 05:00 PM",
     capacity: 20,
-    enrolled: 15,
+    enrolled: 0,
   },
 ];
 
@@ -161,23 +59,44 @@ const initialTeachers = [
   {
     id: "T-001",
     name: "Muhammad Asif",
+    phone: "03005550101",
+    role: "Senior Instructor",
     courses: ["Basic Computer", "Web Development"],
+    batch: "BC-01, WD-01",
     days: "Mon, Wed, Sat",
-    time: "09:00 AM – 05:00 PM",
+    time: "09:00 AM - 05:00 PM",
+    qualification: "BS Computer Science",
+    status: "Active",
+    reviewRating: 4.8,
+    reviewNotes: "Strong lab instruction and consistent student feedback.",
   },
   {
     id: "T-002",
     name: "Sana Ahmed",
+    phone: "03005550102",
+    role: "Graphic Design Instructor",
     courses: ["Graphic Designing"],
+    batch: "GD-01",
     days: "Mon, Tue, Thu",
-    time: "11:00 AM – 02:00 PM",
+    time: "11:00 AM - 02:00 PM",
+    qualification: "BFA Graphic Design",
+    status: "Active",
+    reviewRating: 4.7,
+    reviewNotes: "Excellent portfolio guidance and class preparation.",
   },
   {
     id: "T-003",
     name: "Bilal Shah",
+    phone: "03005550103",
+    role: "Media Instructor",
     courses: ["Video Editing"],
+    batch: "VE-01",
     days: "Tue, Thu, Sat",
-    time: "02:00 PM – 05:00 PM",
+    time: "02:00 PM - 05:00 PM",
+    qualification: "Diploma in Media Production",
+    status: "On Leave",
+    reviewRating: 4.5,
+    reviewNotes: "Reliable technical support for the media lab.",
   },
 ];
 
@@ -186,56 +105,53 @@ const initialCourses = [
     id: "C-01",
     name: "Basic Computer",
     duration: "3 Months",
-    fee: 3000,
+    fee: COURSE_FEE,
     seats: 25,
-    enrolled: 18,
+    enrolled: 0,
     available: true,
   },
   {
     id: "C-02",
     name: "Graphic Designing",
     duration: "4 Months",
-    fee: 4500,
+    fee: COURSE_FEE,
     seats: 20,
-    enrolled: 14,
+    enrolled: 0,
     available: true,
   },
   {
     id: "C-03",
     name: "Video Editing",
     duration: "3 Months",
-    fee: 5000,
+    fee: COURSE_FEE,
     seats: 20,
-    enrolled: 12,
+    enrolled: 0,
     available: true,
   },
   {
     id: "C-04",
     name: "Web Development",
     duration: "6 Months",
-    fee: 6000,
+    fee: COURSE_FEE,
     seats: 20,
-    enrolled: 15,
+    enrolled: 0,
     available: true,
   },
 ];
 
-const initialAttendance = [
-  { id: "STU-001", name: "Ahmed Baloch", batch: "BC-01", status: "Present" },
-  { id: "STU-002", name: "Fatima Khan", batch: "GD-01", status: "Present" },
-  { id: "STU-003", name: "Bilal Ahmed", batch: "VE-01", status: "Absent" },
-  { id: "STU-004", name: "Ayesha Noor", batch: "WD-01", status: "Late" },
-];
+const initialAttendance = [];
 
 const tabs = [
   { id: "overview", label: "Overview", icon: "▦" },
   { id: "students", label: "Students & Fees", icon: "♙" },
   { id: "batches", label: "Batches & Attendance", icon: "▤" },
+  { id: "teachers", label: "Faculty", icon: "✦" },
   { id: "courses", label: "Courses & Notices", icon: "▣" },
 ];
 
 const statusStyles = {
   New: "bg-blue-50 text-blue-700 border-blue-100",
+  Pending: "bg-blue-50 text-blue-700 border-blue-100",
   "Under Review": "bg-amber-50 text-amber-700 border-amber-100",
   Approved: "bg-emerald-50 text-emerald-700 border-emerald-100",
   Waitlisted: "bg-purple-50 text-purple-700 border-purple-100",
@@ -246,6 +162,8 @@ const statusStyles = {
   Absent: "bg-rose-50 text-rose-700 border-rose-100",
   Late: "bg-amber-50 text-amber-700 border-amber-100",
   Excused: "bg-sky-50 text-sky-700 border-sky-100",
+  Active: "bg-emerald-50 text-emerald-700 border-emerald-100",
+  "On Leave": "bg-amber-50 text-amber-700 border-amber-100",
 };
 
 function StatusBadge({ status }) {
@@ -284,7 +202,7 @@ function SectionHeading({ eyebrow, title, description, action }) {
 function Modal({ title, subtitle, onClose, children, wide = false }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#061a35]/65 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex animate-[backdropIn_.18s_ease-out] items-end justify-center bg-[#061a35]/65 p-0 backdrop-blur-sm sm:items-center sm:p-5"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -391,8 +309,8 @@ export default function AdminDashboard({
   signOutError = "",
 }) {
   const [activeTab, setActiveTab] = useState("overview");
-  const [students, setStudents] = useState(initialStudents);
-  const [admissions, setAdmissions] = useState(initialAdmissions);
+  const [students, setStudents] = useState(() => loadAdminData().students);
+  const [admissions, setAdmissions] = useState(() => loadAdminData().admissions);
   const [batches, setBatches] = useState(initialBatches);
   const [teachers, setTeachers] = useState(initialTeachers);
   const [courses, setCourses] = useState(initialCourses);
@@ -415,14 +333,22 @@ export default function AdminDashboard({
   const [globalSearch, setGlobalSearch] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
   const [feeFilter, setFeeFilter] = useState("All");
-  const [attendanceDate, setAttendanceDate] = useState("2026-12-10");
+  const [courseFilter, setCourseFilter] = useState("All");
+  const [admissionFilter, setAdmissionFilter] = useState("All");
+  const [teacherSearch, setTeacherSearch] = useState("");
+  const [teacherFilter, setTeacherFilter] = useState("All");
+  const [attendanceDate, setAttendanceDate] = useState(toLocalDateISO());
   const [attendanceBatch, setAttendanceBatch] = useState("All");
   const [batchView, setBatchView] = useState("Batches");
 
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [selectedAdmission, setSelectedAdmission] = useState(null);
+  const [selectedTeacher, setSelectedTeacher] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [modal, setModal] = useState(null);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const approvalLocks = useRef(new Set());
+  const studentIdSequence = useRef(students.length);
   const [noticeForm, setNoticeForm] = useState({ title: "", message: "" });
   const [studentForm, setStudentForm] = useState({
     name: "",
@@ -431,13 +357,33 @@ export default function AdminDashboard({
     course: "Basic Computer",
     batch: "BC-01",
     qualification: "Matric",
-    fee: "3000",
+    fee: String(COURSE_FEE),
   });
   const [teacherForm, setTeacherForm] = useState({
     name: "",
+    phone: "",
+    role: "Instructor",
     course: "Basic Computer",
+    batch: "BC-01",
     days: "Mon, Wed, Fri",
     time: "09:00 AM – 12:00 PM",
+    qualification: "",
+    status: "Active",
+    reviewRating: 5,
+    reviewNotes: "",
+  });
+  const [teacherReviewForm, setTeacherReviewForm] = useState({
+    name: "",
+    phone: "",
+    role: "Instructor",
+    course: "Basic Computer",
+    batch: "BC-01",
+    days: "",
+    time: "",
+    qualification: "",
+    status: "Active",
+    reviewRating: 5,
+    reviewNotes: "",
   });
   const [batchForm, setBatchForm] = useState({
     id: "",
@@ -448,7 +394,33 @@ export default function AdminDashboard({
     capacity: "20",
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  useEffect(() => {
+    if (!modal) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setModal(null);
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [modal]);
+
+  useEffect(() => subscribeAdminData((data) => {
+    setAdmissions(data.admissions);
+    setStudents(data.students);
+  }), []);
+
+  const today = toLocalDateISO();
+  const academicYear = Number(today.slice(0, 4));
+  const currentDateLabel = new Date(`${today}T12:00:00`).toLocaleDateString("en-PK", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
   const filteredStudents = useMemo(() => {
     return students.filter((student) => {
@@ -462,6 +434,8 @@ export default function AdminDashboard({
 
       const matchesFee =
         feeFilter === "All" || student.feeStatus === feeFilter;
+      const matchesCourse =
+        courseFilter === "All" || student.course === courseFilter;
 
       const matchesGlobal =
         !globalSearch ||
@@ -469,12 +443,51 @@ export default function AdminDashboard({
           .toLowerCase()
           .includes(globalSearch.toLowerCase());
 
-      return matchesSearch && matchesFee && matchesGlobal;
+      return matchesSearch && matchesFee && matchesCourse && matchesGlobal;
     });
-  }, [students, studentSearch, feeFilter, globalSearch]);
+  }, [students, studentSearch, feeFilter, courseFilter, globalSearch]);
 
   const dueStudents = students.filter((s) => s.feeStatus === "Due");
-  const newAdmissions = admissions.filter((a) => a.status === "New").length;
+  const newAdmissions = admissions.filter((a) => a.status === "New" || a.status === "Pending").length;
+  const activeTeachers = useMemo(
+    () => teachers.filter((teacher) => teacher.status !== "Archived"),
+    [teachers]
+  );
+  const filteredTeachers = activeTeachers.filter((teacher) => {
+    const term = teacherSearch.trim().toLowerCase();
+    const searchable = [
+      teacher.name,
+      teacher.id,
+      teacher.phone,
+      teacher.role,
+      teacher.qualification,
+      teacher.batch,
+      teacher.days,
+      teacher.time,
+      ...(teacher.courses || []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return (
+      (!term || searchable.includes(term)) &&
+      (teacherFilter === "All" || teacher.status === teacherFilter)
+    );
+  });
+  const todayPayments = students.flatMap((student) =>
+    (student.history || []).filter((payment) => payment.date === today)
+  );
+  const collectedToday = todayPayments.reduce(
+    (total, payment) => total + Number(payment.amount || 0),
+    0
+  );
+  const activeBatchLoad = batches.reduce(
+    (total, batch) => total + Number(batch.enrolled || 0),
+    0
+  );
+  const activeBatchCapacity = batches.reduce(
+    (total, batch) => total + Number(batch.capacity || 0),
+    0
+  );
 
   const filteredAttendance = attendance.filter(
     (item) => attendanceBatch === "All" || item.batch === attendanceBatch
@@ -489,31 +502,153 @@ export default function AdminDashboard({
 
   const globalResults = useMemo(() => {
     if (!globalSearch.trim()) return [];
-    const term = globalSearch.toLowerCase();
+    const term = globalSearch.trim().toLowerCase();
     return [
       ...students
-        .filter((s) => `${s.name} ${s.id} ${s.course}`.toLowerCase().includes(term))
+        .filter((s) => `${s.name} ${s.father} ${s.phone} ${s.id} ${s.course} ${s.batch}`.toLowerCase().includes(term))
         .map((s) => ({ type: "Student", label: s.name, id: s.id })),
       ...admissions
-        .filter((a) => `${a.name} ${a.id} ${a.course}`.toLowerCase().includes(term))
+        .filter((a) => `${a.name} ${a.father} ${a.phone} ${a.id} ${a.course} ${a.batch} ${a.qualification}`.toLowerCase().includes(term))
         .map((a) => ({ type: "Admission", label: a.name, id: a.id })),
-    ].slice(0, 5);
-  }, [globalSearch, students, admissions]);
+      ...activeTeachers
+        .filter((teacher) =>
+          `${teacher.name} ${teacher.id} ${teacher.phone} ${teacher.role} ${(teacher.courses || []).join(" ")}`
+            .toLowerCase()
+            .includes(term)
+        )
+        .map((teacher) => ({ type: "Teacher", label: teacher.name, id: teacher.id })),
+    ].slice(0, 6);
+  }, [globalSearch, students, admissions, activeTeachers]);
+
+  function selectGlobalResult(result) {
+    setGlobalSearch("");
+    if (result.type === "Student") {
+      setActiveTab("students");
+      setStudentSearch(result.label);
+      return;
+    }
+    if (result.type === "Admission") {
+      const applicant = admissions.find((item) => item.id === result.id);
+      if (applicant) {
+        setSelectedAdmission(applicant);
+        setModal("admission");
+      }
+      setActiveTab("overview");
+      return;
+    }
+    if (result.type === "Teacher") {
+      setActiveTab("teachers");
+      setTeacherSearch(result.label);
+    }
+  }
+
+  function createStudentId() {
+    const year = new Date().getFullYear();
+    const prefix = `OXF-${year}-`;
+    const highestExisting = students.reduce((highest, student) => {
+      if (!student.id.startsWith(prefix)) return highest;
+      const sequence = Number(student.id.slice(prefix.length));
+      return Number.isFinite(sequence) ? Math.max(highest, sequence) : highest;
+    }, 0);
+    let sequence = Math.max(studentIdSequence.current, highestExisting) + 1;
+    let id = `${prefix}${String(sequence).padStart(3, "0")}`;
+    while (students.some((student) => student.id === id)) {
+      sequence += 1;
+      id = `${prefix}${String(sequence).padStart(3, "0")}`;
+    }
+    studentIdSequence.current = sequence;
+    return id;
+  }
+
+  function openTeacherReview(teacher) {
+    setSelectedTeacher(teacher);
+    setTeacherReviewForm({
+      name: teacher.name || "",
+      phone: teacher.phone || "",
+      role: teacher.role || "Instructor",
+      course: teacher.courses?.[0] || "Basic Computer",
+      batch: teacher.batch || "",
+      days: teacher.days || "",
+      time: teacher.time || "",
+      qualification: teacher.qualification || "",
+      status: teacher.status || "Active",
+      reviewRating: teacher.reviewRating || 5,
+      reviewNotes: teacher.reviewNotes || "",
+    });
+    setModal("teacherReview");
+  }
 
   function updateAdmissionStatus(id, status) {
-    setAdmissions((current) =>
-      current.map((item) => (item.id === id ? { ...item, status } : item))
+    const applicant = admissions.find((item) => item.id === id);
+    if (!applicant) return;
+    const savedStudents = loadAdminData().students;
+    const alreadyEnrolled = [...students, ...savedStudents].some(
+      (student) => student.admissionId === id
     );
+
+    if (
+      status === "Approved" &&
+      !approvalLocks.current.has(id) &&
+      !alreadyEnrolled
+    ) {
+      approvalLocks.current.add(id);
+      const enrolledStudent = {
+        id: createStudentId(),
+        admissionId: id,
+        name: applicant.name,
+        father: applicant.father || "",
+        phone: applicant.phone || "",
+        dob: applicant.dob || "",
+        qualification: applicant.qualification || "",
+        course: applicant.course,
+        batch: applicant.batch,
+        admissionDate: applicant.date || today,
+        enrollmentDate: today,
+        fee: COURSE_FEE,
+        feeStatus: "Due",
+        dueDate: today,
+        history: [],
+      };
+      const currentStudents = [...students];
+      savedStudents.forEach((savedStudent) => {
+        if (!currentStudents.some((student) => student.id === savedStudent.id)) {
+          currentStudents.push(savedStudent);
+        }
+      });
+      const nextStudents = [enrolledStudent, ...currentStudents];
+      setStudents(nextStudents);
+      saveAdminData({ students: nextStudents });
+      setBatches((current) =>
+        current.map((batch) =>
+          batch.id === enrolledStudent.batch
+            ? { ...batch, enrolled: Math.min(batch.capacity, Number(batch.enrolled || 0) + 1) }
+            : batch
+        )
+      );
+      setCourses((current) =>
+        current.map((course) =>
+          course.name === enrolledStudent.course
+            ? { ...course, enrolled: Math.min(course.seats, Number(course.enrolled || 0) + 1) }
+            : course
+        )
+      );
+    }
+
+    const nextAdmissions = admissions.map((item) =>
+      item.id === id ? { ...item, status } : item
+    );
+    setAdmissions(nextAdmissions);
+    saveAdminData({ admissions: nextAdmissions });
     setSelectedAdmission((current) =>
       current?.id === id ? { ...current, status } : current
     );
   }
 
   function markPaid(student) {
-    if (!student) return;
+    if (!student || student.feeStatus !== "Due") return;
 
     const now = new Date();
-    const date = now.toISOString().slice(0, 10);
+    const date = toLocalDateISO(now);
     const receiptId = `OXF-${now.getFullYear()}${String(
       now.getMonth() + 1
     ).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${Math.random()
@@ -523,20 +658,23 @@ export default function AdminDashboard({
 
     const payment = {
       id: receiptId,
-      amount: Number(student.fee),
+      amount: COURSE_FEE,
       date,
-      timestamp: now.toLocaleString(),
+      timestamp: now.toLocaleString("en-PK"),
     };
 
     const updatedStudent = {
       ...student,
+      fee: COURSE_FEE,
       feeStatus: "Paid",
       history: [...(student.history || []), payment],
     };
 
-    setStudents((current) =>
-      current.map((s) => (s.id === student.id ? updatedStudent : s))
+    const nextStudents = students.map((currentStudent) =>
+      currentStudent.id === student.id ? updatedStudent : currentStudent
     );
+    setStudents(nextStudents);
+    saveAdminData({ students: nextStudents });
     setSelectedStudent(updatedStudent);
     setReceipt({ ...payment, student: updatedStudent });
     setModal("receipt");
@@ -548,15 +686,18 @@ export default function AdminDashboard({
 
     const newStudent = {
       ...studentForm,
-      id: `STU-${String(students.length + 1).padStart(3, "0")}`,
+      id: createStudentId(),
       dob: "",
-      fee: Number(studentForm.fee),
+      enrollmentDate: today,
+      fee: COURSE_FEE,
       feeStatus: "Due",
       dueDate: today,
       history: [],
     };
 
-    setStudents((current) => [newStudent, ...current]);
+    const nextStudents = [newStudent, ...students];
+    setStudents(nextStudents);
+    saveAdminData({ students: nextStudents });
     setStudentForm({
       name: "",
       father: "",
@@ -564,7 +705,7 @@ export default function AdminDashboard({
       course: "Basic Computer",
       batch: "BC-01",
       qualification: "Matric",
-      fee: "3000",
+      fee: String(COURSE_FEE),
     });
     setModal(null);
     setActiveTab("students");
@@ -572,25 +713,63 @@ export default function AdminDashboard({
 
   function addTeacher(e) {
     e.preventDefault();
-    if (!teacherForm.name.trim()) return;
+    if (!teacherForm.name.trim() || !teacherForm.phone.trim()) return;
 
     setTeachers((current) => [
       ...current,
       {
         ...teacherForm,
-        id: `T-${String(current.length + 1).padStart(3, "0")}`,
+        id: `T-${Date.now()}`,
         courses: [teacherForm.course],
       },
     ]);
     setTeacherForm({
       name: "",
+      phone: "",
+      role: "Instructor",
       course: "Basic Computer",
+      batch: "BC-01",
       days: "Mon, Wed, Fri",
       time: "09:00 AM – 12:00 PM",
+      qualification: "",
+      status: "Active",
+      reviewRating: 5,
+      reviewNotes: "",
     });
     setModal(null);
-    setBatchView("Teachers");
-    setActiveTab("batches");
+    setActiveTab("teachers");
+  }
+
+  function saveTeacherReview(event) {
+    event.preventDefault();
+    if (!selectedTeacher || !teacherReviewForm.name.trim()) return;
+    const updatedTeacher = {
+      ...selectedTeacher,
+      ...teacherReviewForm,
+      courses: [teacherReviewForm.course],
+      reviewRating: Number(teacherReviewForm.reviewRating),
+    };
+    setTeachers((current) =>
+      current.map((teacher) =>
+        teacher.id === selectedTeacher.id ? updatedTeacher : teacher
+      )
+    );
+    setSelectedTeacher(updatedTeacher);
+    setModal(null);
+  }
+
+  function archiveTeacher() {
+    if (!selectedTeacher) return;
+    setTeachers((current) =>
+      current.map((teacher) =>
+        teacher.id === selectedTeacher.id
+          ? { ...teacher, status: "Archived", archivedAt: today }
+          : teacher
+      )
+    );
+    setSelectedTeacher(null);
+    setModal(null);
+    setTeacherFilter("All");
   }
 
   function addBatch(e) {
@@ -654,10 +833,14 @@ export default function AdminDashboard({
   }
 
   function printReport() {
+    setModal("summary");
+  }
+
+  function printSummary() {
     window.print();
   }
 
-  const totalDue = dueStudents.reduce((sum, student) => sum + Number(student.fee), 0);
+  const totalDue = dueStudents.length * COURSE_FEE;
 
   return (
     <div className="min-h-screen bg-[#f3f6fb] text-slate-800">
@@ -670,9 +853,16 @@ export default function AdminDashboard({
           from { opacity: 0; transform: translateY(16px) scale(.985); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
+        @keyframes backdropIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
         .admin-enter { animation: fadeUp .4s cubic-bezier(.2,.8,.2,1) both; }
         .admin-scroll::-webkit-scrollbar { height: 5px; width: 5px; }
         .admin-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        }
         @media print {
           body * { visibility: hidden !important; }
           .print-area, .print-area * { visibility: visible !important; }
@@ -686,21 +876,28 @@ export default function AdminDashboard({
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
-              <img
-                src={academyLogo}
-                alt="Oxford Academy logo"
-                className="h-full w-full object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-              />
+              {logoFailed ? (
+                <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-sm font-black text-[#082B59]" aria-label="Oxford Academy crest fallback">
+                  OA
+                </span>
+              ) : (
+                <img
+                  src={academyLogo}
+                  alt="Oxford Academy crest"
+                  className="h-full w-full object-contain"
+                  onError={() => setLogoFailed(true)}
+                />
+              )}
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-black tracking-wide sm:text-base">
-                Admin Control Center
+                Oxford Computer Center
               </p>
               <p className="hidden text-[10px] font-medium tracking-wide text-blue-200 sm:block">
-                OXFORD COMPUTER CENTER & ACADEMY · NUSHKI
+                Oxford Academy Nushki · Est. 2015
+              </p>
+              <p className="hidden text-[10px] text-[#F5B91B] xl:block">
+                رب زدني علماً · Learn • Grow • Excel
               </p>
             </div>
           </div>
@@ -713,7 +910,7 @@ export default function AdminDashboard({
               <input
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder="Search students, admissions..."
+                placeholder="Search students, admissions, teachers..."
                 className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-9 pr-4 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300 focus:bg-white/15"
               />
               {globalSearch && (
@@ -722,17 +919,7 @@ export default function AdminDashboard({
                     globalResults.map((result) => (
                       <button
                         key={`${result.type}-${result.id}`}
-                        onClick={() => {
-                          setGlobalSearch("");
-                          if (result.type === "Student") {
-                            setActiveTab("students");
-                            setStudentSearch(result.label);
-                          } else {
-                            setActiveTab("overview");
-                            const found = admissions.find((a) => a.id === result.id);
-                            setSelectedAdmission(found);
-                          }
-                        }}
+                        onClick={() => selectGlobalResult(result)}
                         className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50"
                       >
                         <span className="font-bold">{result.label}</span>
@@ -748,6 +935,10 @@ export default function AdminDashboard({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden rounded-xl border border-[#F5B91B]/35 bg-white/5 px-3 py-2 text-right text-[10px] leading-4 text-blue-100 md:block">
+              <span className="block font-black text-[#F5B91B]">Session {academicYear}</span>
+              {currentDateLabel}
+            </span>
             <span className="hidden items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-200 sm:flex">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               Admin Active
@@ -767,6 +958,33 @@ export default function AdminDashboard({
             >
               {isSigningOut ? "Signing out…" : "Sign out"}
             </button>
+          </div>
+        </div>
+
+        <div className="px-4 pb-3 sm:px-6 lg:hidden">
+          <div className="relative">
+            <input
+              value={globalSearch}
+              onChange={(event) => setGlobalSearch(event.target.value)}
+              placeholder="Search students, admissions, teachers..."
+              aria-label="Search students, admissions, and teachers"
+              className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-4 pr-4 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300 focus:bg-white/15"
+            />
+            {globalSearch && (
+              <div className="absolute left-0 right-0 top-full z-50 mt-2 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-xl">
+                {globalResults.length ? globalResults.map((result) => (
+                  <button
+                    key={`${result.type}-${result.id}`}
+                    type="button"
+                    onClick={() => selectGlobalResult(result)}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50"
+                  >
+                    <span className="truncate font-bold">{result.label}</span>
+                    <span className="shrink-0 text-xs text-slate-400">{result.type}</span>
+                  </button>
+                )) : <p className="px-3 py-3 text-sm text-slate-500">No matches found.</p>}
+              </div>
+            )}
           </div>
         </div>
 
@@ -828,7 +1046,7 @@ export default function AdminDashboard({
               onClick={printReport}
               className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
             >
-              ↗ Print Report
+              Print Summary
             </button>
           </div>
         </div>
@@ -878,15 +1096,45 @@ export default function AdminDashboard({
         {/* OVERVIEW */}
         {activeTab === "overview" && (
           <div key="overview" className="admin-enter space-y-6">
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
+            <section className="grid gap-4 md:grid-cols-3">
+              <div className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[.16em] text-cyan-700">Today&apos;s attendance</p>
+                <p className="mt-3 text-3xl font-black text-[#082B59]">{attendance.filter((item) => item.status === "Present").length}<span className="text-base font-bold text-slate-400"> / {attendance.length}</span></p>
+                <p className="mt-1 text-xs text-slate-500">Marked present · {currentDateLabel}</p>
+              </div>
+              <div className="rounded-[22px] border border-[#F5B91B]/30 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[.16em] text-amber-700">Fee collection today</p>
+                <p className="mt-3 text-3xl font-black text-[#082B59]">Rs. {collectedToday.toLocaleString()}</p>
+                <p className="mt-1 text-xs text-slate-500">{todayPayments.length} receipt{todayPayments.length === 1 ? "" : "s"} recorded</p>
+              </div>
+              <div className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[.16em] text-cyan-700">Active batch load</p>
+                <p className="mt-3 text-3xl font-black text-[#082B59]">{activeBatchLoad}<span className="text-base font-bold text-slate-400"> / {activeBatchCapacity}</span></p>
+                <p className="mt-1 text-xs text-slate-500">Enrolled seats across {batches.length} batches</p>
+              </div>
+            </section>
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-[1.6fr_1fr]">
               <section className="rounded-[24px] border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
                 <SectionHeading
                   eyebrow="Admissions desk"
                   title="Recent Admissions"
                   description="Review new applications and update their status."
                 />
+                <div className="mb-3 flex justify-end">
+                  <select
+                    value={admissionFilter}
+                    onChange={(event) => setAdmissionFilter(event.target.value)}
+                    aria-label="Filter admissions by status"
+                    className={`${inputClass} max-w-52`}
+                  >
+                    {["All", "New", "Pending", "Under Review", "Approved", "Waitlisted", "Rejected"].map((status) => (
+                      <option key={status} value={status}>{status === "All" ? "All statuses" : status}</option>
+                    ))}
+                  </select>
+                </div>
                 <div className="space-y-3">
-                  {admissions.slice(0, 5).map((admission) => (
+                  {admissions.filter((item) => admissionFilter === "All" || item.status === admissionFilter).slice(0, 5).map((admission) => (
                     <div
                       key={admission.id}
                       className="flex flex-col gap-3 rounded-2xl border border-slate-100 p-4 transition hover:border-cyan-200 hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
@@ -903,8 +1151,9 @@ export default function AdminDashboard({
                             {admission.course} · {admission.batch}
                           </p>
                           <p className="mt-1 text-[11px] text-slate-400">
-                            {admission.date} · {admission.id}
+                            {admission.phone} · {admission.qualification || "Qualification pending"}
                           </p>
+                          <p className="mt-1 text-[11px] text-slate-400">Applied {admission.date || "Date not recorded"}</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -916,7 +1165,19 @@ export default function AdminDashboard({
                           }}
                           className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-700"
                         >
-                          View
+                          Inspect Details
+                        </button>
+                        <button
+                          onClick={() => updateAdmissionStatus(admission.id, "Under Review")}
+                          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100"
+                        >
+                          Under Review
+                        </button>
+                        <button
+                          onClick={() => updateAdmissionStatus(admission.id, "Waitlisted")}
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+                        >
+                          Waitlist
                         </button>
                         <button
                           onClick={() => updateAdmissionStatus(admission.id, "Approved")}
@@ -933,8 +1194,8 @@ export default function AdminDashboard({
                       </div>
                     </div>
                   ))}
-                  {!admissions.length && (
-                    <EmptyState title="No admissions yet" message="New applications will appear here." />
+                  {!admissions.filter((item) => admissionFilter === "All" || item.status === admissionFilter).length && (
+                    <EmptyState title="No admissions in this view" message="New applications will appear here." />
                   )}
                 </div>
               </section>
@@ -1018,6 +1279,15 @@ export default function AdminDashboard({
                 placeholder="Search by student, course, phone or ID..."
                 className={`${inputClass} flex-1`}
               />
+              <select
+                value={courseFilter}
+                onChange={(event) => setCourseFilter(event.target.value)}
+                aria-label="Filter students by course"
+                className={`${inputClass} sm:max-w-56`}
+              >
+                <option value="All">All courses</option>
+                {courses.map((course) => <option key={course.id} value={course.name}>{course.name}</option>)}
+              </select>
               <div className="flex gap-2">
                 {["All", "Paid", "Due"].map((filter) => (
                   <button
@@ -1051,7 +1321,7 @@ export default function AdminDashboard({
             </div>
 
             {/* Desktop table */}
-            <div className="hidden overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm md:block">
+            <div className="hidden overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm lg:block">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[850px] text-left">
                   <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
@@ -1075,7 +1345,7 @@ export default function AdminDashboard({
                           <p className="text-sm font-semibold">{student.course}</p>
                           <p className="mt-1 text-xs text-slate-400">{student.batch}</p>
                         </td>
-                        <td className="px-5 py-4 text-sm font-bold">Rs. {Number(student.fee).toLocaleString()}</td>
+                        <td className="px-5 py-4 text-sm font-bold">Rs. {COURSE_FEE.toLocaleString()}</td>
                         <td className="px-5 py-4 text-sm text-slate-500">{student.dueDate || "—"}</td>
                         <td className="px-5 py-4"><StatusBadge status={student.feeStatus} /></td>
                         <td className="px-5 py-4">
@@ -1110,7 +1380,7 @@ export default function AdminDashboard({
             </div>
 
             {/* Mobile cards */}
-            <div className="space-y-3 md:hidden">
+            <div className="space-y-3 lg:hidden">
               {filteredStudents.map((student) => (
                 <div key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
@@ -1123,7 +1393,7 @@ export default function AdminDashboard({
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <InfoCell label="Course" value={student.course} />
                     <InfoCell label="Batch" value={student.batch} />
-                    <InfoCell label="Monthly fee" value={`Rs. ${Number(student.fee).toLocaleString()}`} />
+                    <InfoCell label="Monthly fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} />
                     <InfoCell label="Due date" value={student.dueDate} />
                   </div>
                   <div className="mt-4 flex gap-2">
@@ -1164,7 +1434,7 @@ export default function AdminDashboard({
             />
 
             <div className="admin-scroll mb-6 flex gap-2 overflow-x-auto rounded-2xl bg-white p-2 shadow-sm">
-              {["Batches", "Attendance", "Teachers"].map((view) => (
+              {["Batches", "Attendance"].map((view) => (
                 <button
                   key={view}
                   onClick={() => setBatchView(view)}
@@ -1207,6 +1477,7 @@ export default function AdminDashboard({
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Room / Lab</span><b>{batch.room}</b></div>
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Days</span><b className="text-right">{batch.days}</b></div>
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Time</span><b className="text-right">{batch.time}</b></div>
+                        <div className="flex justify-between gap-3 border-t border-slate-100 pt-3"><span className="text-slate-400">Course fee</span><b className="text-[#082B59]">Rs. {COURSE_FEE.toLocaleString()}</b></div>
                       </div>
                       <div className="mt-5 border-t border-slate-100 pt-4">
                         <div className="mb-2 flex justify-between text-xs font-bold">
@@ -1346,6 +1617,113 @@ export default function AdminDashboard({
           </div>
         )}
 
+        {/* FACULTY DIRECTORY */}
+        {activeTab === "teachers" && (
+          <div key="teachers" className="admin-enter space-y-6">
+            <SectionHeading
+              eyebrow="Academic team"
+              title="Teachers & Faculty"
+              description="Review faculty assignments, schedules, contact details and performance notes."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setModal("addTeacher")}
+                  className="min-h-11 rounded-xl bg-[#082B59] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#103d76]"
+                >
+                  + Add Teacher
+                </button>
+              }
+            />
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Active faculty</p>
+                <p className="mt-2 text-2xl font-black text-[#082B59]">{activeTeachers.filter((teacher) => teacher.status === "Active").length}</p>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">On leave</p>
+                <p className="mt-2 text-2xl font-black text-amber-600">{activeTeachers.filter((teacher) => teacher.status === "On Leave").length}</p>
+              </div>
+              <div className="rounded-2xl border border-[#F5B91B]/40 bg-white p-4">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Faculty records</p>
+                <p className="mt-2 text-2xl font-black text-[#082B59]">{activeTeachers.length}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_auto] sm:items-center">
+              <input
+                value={teacherSearch}
+                onChange={(event) => setTeacherSearch(event.target.value)}
+                placeholder="Search faculty, course, phone, batch or qualification..."
+                aria-label="Search teachers"
+                className={inputClass}
+              />
+              <div className="admin-scroll flex gap-2 overflow-x-auto">
+                {["All", "Active", "On Leave"].map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setTeacherFilter(status)}
+                    className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-bold transition ${teacherFilter === status ? "bg-[#082B59] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredTeachers.length ? (
+              <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                {filteredTeachers.map((teacher) => (
+                  <article key={teacher.id} className="flex min-w-0 flex-col rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#F5B91B]/50 hover:shadow-lg">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#082B59] text-sm font-black text-white">
+                          {(teacher.name || "T").split(" ").map((part) => part[0]).join("").slice(0, 2)}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="truncate font-black text-[#082B59]">{teacher.name}</h3>
+                          <p className="mt-0.5 text-xs text-slate-500">{teacher.role || "Instructor"} · {teacher.id}</p>
+                        </div>
+                      </div>
+                      <StatusBadge status={teacher.status || "Active"} />
+                    </div>
+
+                    <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+                      <InfoCell label="Phone / Contact" value={teacher.phone || "Not provided"} />
+                      <InfoCell label="Qualification" value={teacher.qualification || "Not provided"} />
+                    </div>
+                    <div className="mt-3 rounded-xl bg-slate-50 p-3">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Assigned courses</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(teacher.courses || [teacher.course].filter(Boolean)).map((course) => (
+                          <span key={course} className="rounded-lg bg-cyan-50 px-2.5 py-1.5 text-xs font-bold text-cyan-800">{course}</span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mt-3 rounded-xl border border-slate-100 p-3">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Assigned batch & schedule</p>
+                      <p className="mt-2 break-words text-sm font-bold text-slate-700">{teacher.batch || "Batch to be assigned"}</p>
+                      <p className="mt-1 text-xs text-slate-500">{teacher.days || "Schedule pending"} · {teacher.time || "Time pending"}</p>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-50/70 px-3 py-2.5">
+                      <span className="text-xs font-bold text-slate-600">Review summary</span>
+                      <span className="text-sm font-black text-amber-700">★ {Number(teacher.reviewRating || 0).toFixed(1)} / 5</span>
+                    </div>
+                    <p className="mt-3 min-h-10 break-words text-xs leading-relaxed text-slate-500">{teacher.reviewNotes || "No review notes recorded."}</p>
+                    <div className="mt-auto flex gap-2 pt-4">
+                      <button type="button" onClick={() => openTeacherReview(teacher)} className="min-h-11 flex-1 rounded-xl bg-[#082B59] px-3 py-2.5 text-xs font-bold text-white transition hover:bg-[#103d76]">Review / Edit</button>
+                      <button type="button" onClick={() => { setSelectedTeacher(teacher); setModal("removeTeacher"); }} className="min-h-11 rounded-xl border border-rose-200 px-3 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50">Remove</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="No faculty found" message="Try another search or add a teacher to the directory." />
+            )}
+          </div>
+        )}
+
         {/* COURSES & NOTICES */}
         {activeTab === "courses" && (
           <div key="courses" className="admin-enter space-y-8">
@@ -1367,7 +1745,7 @@ export default function AdminDashboard({
                         </span>
                       </div>
                       <h3 className="mt-5 min-h-12 text-lg font-black leading-snug text-[#082B59]">{course.name}</h3>
-                      <p className="mt-2 text-xs text-slate-400">{course.duration} · Rs. {course.fee.toLocaleString()}</p>
+                      <p className="mt-2 text-xs text-slate-400">{course.duration} · Rs. {COURSE_FEE.toLocaleString()}</p>
                       <div className="mt-5 rounded-xl bg-slate-50 p-3">
                         <div className="flex justify-between text-xs">
                           <span className="font-semibold text-slate-500">Seats remaining</span>
@@ -1488,7 +1866,7 @@ export default function AdminDashboard({
             <InfoCell label="Phone" value={selectedStudent.phone} />
             <InfoCell label="Course" value={selectedStudent.course} />
             <InfoCell label="Batch" value={selectedStudent.batch} />
-            <InfoCell label="Monthly fee" value={`Rs. ${Number(selectedStudent.fee).toLocaleString()}`} />
+            <InfoCell label="Monthly fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} />
             <InfoCell label="Due date" value={selectedStudent.dueDate} />
             <div className="rounded-xl bg-slate-50 p-3">
               <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Fee status</p>
@@ -1506,7 +1884,7 @@ export default function AdminDashboard({
                       <p className="text-sm font-bold">{payment.id}</p>
                       <p className="mt-1 text-xs text-slate-400">{payment.date}</p>
                     </div>
-                    <p className="font-black text-emerald-700">Rs. {payment.amount.toLocaleString()}</p>
+                    <p className="font-black text-emerald-700">Rs. {COURSE_FEE.toLocaleString()}</p>
                   </div>
                 ))}
               </div>
@@ -1545,9 +1923,12 @@ export default function AdminDashboard({
           <div className="grid grid-cols-2 gap-3">
             <InfoCell label="Father / Guardian" value={selectedAdmission.father} />
             <InfoCell label="Phone" value={selectedAdmission.phone} />
+            <InfoCell label="Date of birth" value={selectedAdmission.dob} />
             <InfoCell label="Qualification" value={selectedAdmission.qualification} />
+            <InfoCell label="Applicant notes" value={selectedAdmission.notes} />
             <InfoCell label="Preferred batch" value={selectedAdmission.batch} />
             <InfoCell label="Application date" value={selectedAdmission.date} />
+            <InfoCell label="Submitted at" value={selectedAdmission.submittedAtLabel || selectedAdmission.submittedAt} />
             <InfoCell label="Current status" value={selectedAdmission.status} />
           </div>
           <div className="mt-6">
@@ -1567,6 +1948,47 @@ export default function AdminDashboard({
         </Modal>
       )}
 
+      {modal === "summary" && (
+        <Modal
+          title="Academy Summary"
+          subtitle={`${currentDateLabel} · Academic session ${academicYear}`}
+          onClose={() => setModal(null)}
+          wide
+        >
+          <div className="print-area rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
+            <div className="flex flex-col items-center border-b border-slate-200 pb-5 text-center sm:flex-row sm:justify-between sm:text-left">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[.2em] text-cyan-700">Oxford Computer Center</p>
+                <h3 className="mt-1 text-xl font-black text-[#082B59]">Oxford Academy Nushki</h3>
+                <p className="mt-1 text-xs text-slate-500">Established 2015 · Session {academicYear}</p>
+              </div>
+              <div className="mt-3 text-center sm:mt-0 sm:text-right">
+                <p dir="rtl" className="text-lg font-bold text-[#082B59]">رب زدني علماً</p>
+                <p className="mt-1 text-xs font-semibold tracking-wide text-slate-500">Learn • Grow • Excel</p>
+              </div>
+            </div>
+            <p className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-400">Academy snapshot · {currentDateLabel}</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <InfoCell label="Total students" value={students.length} />
+              <InfoCell label="Active batches" value={batches.length} />
+              <InfoCell label="New admissions" value={newAdmissions} />
+              <InfoCell label="Fee outstanding" value={`Rs. ${totalDue.toLocaleString()}`} />
+              <InfoCell label="Fee collected today" value={`Rs. ${collectedToday.toLocaleString()}`} />
+              <InfoCell label="Active faculty" value={activeTeachers.length} />
+              <InfoCell label="Standard course fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} />
+              <InfoCell label="Attendance present" value={`${attendance.filter((item) => item.status === "Present").length} / ${attendance.length}`} />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={printSummary}
+            className="no-print mt-5 w-full rounded-xl bg-[#082B59] py-3.5 text-sm font-black text-white transition hover:bg-[#103d76] active:scale-[.99]"
+          >
+            Print Summary
+          </button>
+        </Modal>
+      )}
+
       {/* RECEIPT PREVIEW */}
       {modal === "receipt" && receipt && (
         <Modal
@@ -1577,12 +1999,16 @@ export default function AdminDashboard({
           <div className="print-area rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5">
             <div className="text-center">
               <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-xl bg-[#082B59] p-2">
-                <img
-                  src={academyLogo}
-                  alt="Oxford Academy"
-                  className="h-full w-full object-contain"
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
-                />
+                {logoFailed ? (
+                  <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-xs font-black text-[#082B59]">OA</span>
+                ) : (
+                  <img
+                    src={academyLogo}
+                    alt="Oxford Academy crest"
+                    className="h-full w-full object-contain"
+                    onError={() => setLogoFailed(true)}
+                  />
+                )}
               </div>
               <h3 className="text-lg font-black text-[#082B59]">OXFORD COMPUTER CENTER</h3>
               <p className="text-xs font-semibold text-slate-500">Oxford Academy · Nushki</p>
@@ -1598,6 +2024,7 @@ export default function AdminDashboard({
               <div className="flex justify-between gap-3"><span className="text-slate-500">Course</span><b className="text-right">{receipt.student.course}</b></div>
               <div className="flex justify-between gap-3"><span className="text-slate-500">Batch</span><b>{receipt.student.batch}</b></div>
               <div className="flex justify-between gap-3"><span className="text-slate-500">Payment date</span><b>{receipt.date}</b></div>
+              <div className="flex justify-between gap-3"><span className="text-slate-500">Date / time</span><b className="text-right">{receipt.timestamp || receipt.date}</b></div>
               <div className="my-3 border-t border-dashed border-slate-300" />
               <div className="flex justify-between gap-3 text-base">
                 <span className="font-bold">Amount received</span>
@@ -1652,8 +2079,11 @@ export default function AdminDashboard({
                   <option>Other</option>
                 </select>
               </Field>
-              <Field label="Monthly fee (PKR)">
-                <input type="number" min="0" className={inputClass} value={studentForm.fee} onChange={(e) => setStudentForm((v) => ({ ...v, fee: e.target.value }))} required />
+              <Field label="Standard course fee">
+                <div className={`${inputClass} flex items-center justify-between bg-slate-50 font-black text-[#082B59]`}>
+                  <span>Rs. {COURSE_FEE.toLocaleString()}</span>
+                  <span className="text-xs font-semibold text-slate-500">PKR · fixed fee</span>
+                </div>
               </Field>
             </div>
             <button type="submit" className="w-full rounded-xl bg-[#082B59] py-3.5 text-sm font-black text-white hover:bg-[#103d76]">
@@ -1665,26 +2095,120 @@ export default function AdminDashboard({
 
       {/* ADD TEACHER */}
       {modal === "addTeacher" && (
-        <Modal title="Add Teacher" subtitle="Create a teacher directory entry." onClose={() => setModal(null)}>
+        <Modal title="Add Teacher" subtitle="Create a complete faculty directory entry." onClose={() => setModal(null)} wide>
           <form onSubmit={addTeacher} className="space-y-4">
-            <Field label="Teacher name">
-              <input className={inputClass} value={teacherForm.name} onChange={(e) => setTeacherForm((v) => ({ ...v, name: e.target.value }))} required placeholder="Enter teacher name" />
-            </Field>
-            <Field label="Assigned course">
-              <select className={inputClass} value={teacherForm.course} onChange={(e) => setTeacherForm((v) => ({ ...v, course: e.target.value }))}>
-                {courses.map((c) => <option key={c.id}>{c.name}</option>)}
-              </select>
-            </Field>
-            <Field label="Teaching days">
-              <input className={inputClass} value={teacherForm.days} onChange={(e) => setTeacherForm((v) => ({ ...v, days: e.target.value }))} />
-            </Field>
-            <Field label="Timetable">
-              <input className={inputClass} value={teacherForm.time} onChange={(e) => setTeacherForm((v) => ({ ...v, time: e.target.value }))} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Full name">
+                <input className={inputClass} value={teacherForm.name} onChange={(e) => setTeacherForm((v) => ({ ...v, name: e.target.value }))} required placeholder="Enter full name" />
+              </Field>
+              <Field label="Phone / contact">
+                <input className={inputClass} value={teacherForm.phone} onChange={(e) => setTeacherForm((v) => ({ ...v, phone: e.target.value }))} required placeholder="03XXXXXXXXX" />
+              </Field>
+              <Field label="Role / designation">
+                <input className={inputClass} value={teacherForm.role} onChange={(e) => setTeacherForm((v) => ({ ...v, role: e.target.value }))} placeholder="Instructor" />
+              </Field>
+              <Field label="Assigned course">
+                <select className={inputClass} value={teacherForm.course} onChange={(e) => setTeacherForm((v) => ({ ...v, course: e.target.value }))}>
+                  {courses.map((course) => <option key={course.id} value={course.name}>{course.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Assigned batch">
+                <select className={inputClass} value={teacherForm.batch} onChange={(e) => setTeacherForm((v) => ({ ...v, batch: e.target.value }))}>
+                  {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}
+                </select>
+              </Field>
+              <Field label="Teaching days">
+                <input className={inputClass} value={teacherForm.days} onChange={(e) => setTeacherForm((v) => ({ ...v, days: e.target.value }))} placeholder="Mon, Wed, Fri" />
+              </Field>
+              <Field label="Schedule / timings">
+                <input className={inputClass} value={teacherForm.time} onChange={(e) => setTeacherForm((v) => ({ ...v, time: e.target.value }))} placeholder="09:00 AM - 12:00 PM" />
+              </Field>
+              <Field label="Status">
+                <select className={inputClass} value={teacherForm.status} onChange={(e) => setTeacherForm((v) => ({ ...v, status: e.target.value }))}>
+                  <option>Active</option>
+                  <option>On Leave</option>
+                </select>
+              </Field>
+              <Field label="Qualification / notes">
+                <input className={inputClass} value={teacherForm.qualification} onChange={(e) => setTeacherForm((v) => ({ ...v, qualification: e.target.value }))} placeholder="Degree, certification or notes" />
+              </Field>
+            </div>
+            <Field label="Initial review notes">
+              <textarea className={`${inputClass} min-h-20 resize-y`} value={teacherForm.reviewNotes} onChange={(e) => setTeacherForm((v) => ({ ...v, reviewNotes: e.target.value }))} placeholder="Optional performance or onboarding notes" />
             </Field>
             <button type="submit" className="w-full rounded-xl bg-[#082B59] py-3.5 text-sm font-black text-white">
               Add Teacher
             </button>
           </form>
+        </Modal>
+      )}
+
+      {/* FACULTY REVIEW / EDIT */}
+      {modal === "teacherReview" && selectedTeacher && (
+        <Modal title="Faculty Review" subtitle={`${selectedTeacher.id} · Review profile, assignment and status.`} onClose={() => setModal(null)} wide>
+          <form onSubmit={saveTeacherReview} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Full name">
+                <input className={inputClass} value={teacherReviewForm.name} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, name: e.target.value }))} required />
+              </Field>
+              <Field label="Phone / contact">
+                <input className={inputClass} value={teacherReviewForm.phone} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, phone: e.target.value }))} required />
+              </Field>
+              <Field label="Role / designation">
+                <input className={inputClass} value={teacherReviewForm.role} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, role: e.target.value }))} />
+              </Field>
+              <Field label="Assigned course">
+                <select className={inputClass} value={teacherReviewForm.course} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, course: e.target.value }))}>
+                  {courses.map((course) => <option key={course.id} value={course.name}>{course.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Assigned batch">
+                <select className={inputClass} value={teacherReviewForm.batch} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, batch: e.target.value }))}>
+                  {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}
+                  {!batches.some((batch) => batch.id === teacherReviewForm.batch) && teacherReviewForm.batch && <option value={teacherReviewForm.batch}>{teacherReviewForm.batch}</option>}
+                </select>
+              </Field>
+              <Field label="Teaching days">
+                <input className={inputClass} value={teacherReviewForm.days} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, days: e.target.value }))} />
+              </Field>
+              <Field label="Schedule / timings">
+                <input className={inputClass} value={teacherReviewForm.time} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, time: e.target.value }))} />
+              </Field>
+              <Field label="Status">
+                <select className={inputClass} value={teacherReviewForm.status} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, status: e.target.value }))}>
+                  <option>Active</option>
+                  <option>On Leave</option>
+                </select>
+              </Field>
+              <Field label="Qualification">
+                <input className={inputClass} value={teacherReviewForm.qualification} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, qualification: e.target.value }))} />
+              </Field>
+              <Field label="Review rating (0-5)">
+                <input type="number" min="0" max="5" step="0.1" className={inputClass} value={teacherReviewForm.reviewRating} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, reviewRating: e.target.value }))} />
+              </Field>
+            </div>
+            <Field label="Review notes / remarks">
+              <textarea className={`${inputClass} min-h-24 resize-y`} value={teacherReviewForm.reviewNotes} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, reviewNotes: e.target.value }))} placeholder="Record review summary and follow-up notes" />
+            </Field>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setModal(null)} className="min-h-11 rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
+              <button type="submit" className="min-h-11 rounded-xl bg-[#082B59] px-5 py-3 text-sm font-black text-white transition hover:bg-[#103d76]">Save Faculty Review</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* FACULTY REMOVE CONFIRMATION */}
+      {modal === "removeTeacher" && selectedTeacher && (
+        <Modal title="Remove Faculty Member" subtitle="Confirm this roster change." onClose={() => setModal(null)}>
+          <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4">
+            <p className="font-black text-slate-800">Archive {selectedTeacher.name} from the active roster?</p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">This removes the teacher from the active faculty list and global search. The record remains archived in this dashboard session.</p>
+          </div>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setModal(null)} className="min-h-11 rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
+            <button type="button" onClick={archiveTeacher} className="min-h-11 rounded-xl bg-rose-600 px-5 py-3 text-sm font-black text-white transition hover:bg-rose-700">Confirm Remove</button>
+          </div>
         </Modal>
       )}
 

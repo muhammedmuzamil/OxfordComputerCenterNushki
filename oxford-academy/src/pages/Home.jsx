@@ -1,5 +1,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createAdmissionRequest } from "../lib/admissionsStore";
 
 /* =========================================================
    OXFORD COMPUTER CENTER & OXFORD ACADEMY — NUSHKI
@@ -9,6 +10,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 /* ---------------- EDITABLE CONFIGURATION ---------------- */
 
 const LOGIN_ROUTE = "/login";
+const STANDARD_COURSE_FEE = 1000;
+const CURRENT_YEAR = new Date().getFullYear();
 
 const ACADEMY = {
   name: "Oxford Computer Center",
@@ -290,9 +293,12 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
     phone: "",
     course: selectedCourse,
     batch: "",
+    notes: "",
   });
 
-  const [submitted, setSubmitted] = useState(false);
+  const [submittedRequest, setSubmittedRequest] = useState(null);
+  const [submissionError, setSubmissionError] = useState("");
+  const [persistenceWarning, setPersistenceWarning] = useState(false);
 
   const update = (e) => {
     setForm((old) => ({ ...old, [e.target.name]: e.target.value }));
@@ -300,27 +306,51 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
 
   const submit = (e) => {
     e.preventDefault();
-    setSubmitted(true);
-
-    // Connect this handler to your Supabase applications table
-    // when you are ready to save real student applications.
+    setSubmissionError("");
+    try {
+      const course = form.course.replace(/\s+Course$/i, "").trim();
+      const result = createAdmissionRequest({
+        name: form.studentName.trim(),
+        father: form.guardianName.trim(),
+        phone: form.phone.trim(),
+        dob: form.dob,
+        qualification: form.qualification.trim(),
+        course,
+        courseTitle: form.course,
+        batch: form.batch,
+        preferredBatch: form.batch,
+        notes: form.notes.trim(),
+      });
+      setSubmittedRequest(result.request);
+      setPersistenceWarning(!result.persisted);
+    } catch {
+      setSubmissionError("We could not submit your request. Please try again or contact the academy.");
+    }
   };
 
-  if (submitted) {
+  if (submittedRequest) {
     return (
-      <div className="py-8 text-center">
+      <div className="py-6 text-center" role="status" aria-live="polite">
         <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
           <Icon name="check" size={32} />
         </div>
         <h3 className="text-2xl font-black text-[#082B59]">
-          Form Completed!
+          Admission Request Received
         </h3>
         <p className="mt-3 text-sm leading-7 text-slate-500">
-          Your enrollment information has been prepared. This demo does not
-          yet save applications to a database. Contact the academy to complete
-          your admission.
+          Your application is in the Oxford Academy admissions queue for review.
+          Your student record and fee account will be created after approval.
         </p>
+        <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-xs font-bold text-[#082B59]">
+          Application reference: {submittedRequest.id}
+        </p>
+        {persistenceWarning && (
+          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
+            Your request is available for this browser session, but browser storage is unavailable. Please contact the academy before closing this page.
+          </p>
+        )}
         <button
+          type="button"
           onClick={onClose}
           className="mt-6 rounded-xl bg-[#082B59] px-7 py-3 font-bold text-white transition hover:bg-[#10447c]"
         >
@@ -438,6 +468,28 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         Please ensure that your information is correct. The academy will
         confirm admission and batch availability.
       </div>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-[#F5B91B]/40 bg-amber-50 px-4 py-3 text-sm">
+        <span className="font-semibold text-slate-700">Standard course fee</span>
+        <strong className="shrink-0 text-[#082B59]">Rs. {STANDARD_COURSE_FEE.toLocaleString()} <span className="text-xs font-semibold text-slate-500">(PKR)</span></strong>
+      </div>
+
+      <label className="block text-sm font-semibold text-slate-700">
+        Notes (optional)
+        <textarea
+          name="notes"
+          value={form.notes}
+          onChange={update}
+          placeholder="Add any details the academy should know"
+          rows={3}
+          className={fieldClass}
+        />
+      </label>
+
+      {submissionError && (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">
+          {submissionError}
+        </p>
+      )}
 
       <button
         type="submit"
@@ -508,9 +560,14 @@ function CourseCard({ course, onEnroll }) {
         </div>
       </div>
 
-      <div className="mb-5 flex items-center gap-2 text-xs font-bold text-emerald-700">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        {course.seats}
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2 text-xs font-bold text-emerald-700">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          {course.seats}
+        </span>
+        <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-black text-[#082B59]">
+          Rs. {STANDARD_COURSE_FEE.toLocaleString()}
+        </span>
       </div>
 
       <button
@@ -1685,7 +1742,7 @@ export default function Home() {
 
           <div className="mt-14 flex flex-col items-center justify-between gap-5 border-t border-white/10 pt-7 text-center sm:flex-row sm:text-left">
             <p className="text-xs text-blue-100/40">
-              © {new Date().getFullYear()} Oxford Computer Center & Oxford
+              © {CURRENT_YEAR} Oxford Computer Center & Oxford
               Academy Nushki. All rights reserved.
             </p>
 
