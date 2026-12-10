@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
 import logo from './assets/oxford-logo.png';
+import AdminDashboard from './pages/AdminDashboard';
 
 const ROLE_LABELS = {
   admin: 'Administrator',
+  administrator: 'Administrator',
   teacher: 'Teacher',
   student: 'Student',
 };
@@ -245,9 +247,21 @@ export default function Login({ initialMode = 'login' }) {
 
   const displayName =
     profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || '';
-  const roleKey = profile?.role ? String(profile.role).toLowerCase() : '';
+  const roleKey = profile?.role ? String(profile.role).trim().toLowerCase() : '';
+  const isAdministrator = roleKey === 'admin' || roleKey === 'administrator';
   const hasKnownRole = Object.prototype.hasOwnProperty.call(ROLE_LABELS, roleKey);
   const roleLabel = hasKnownRole ? ROLE_LABELS[roleKey] : profile?.role || 'No role assigned';
+  const isCurrentUserProfile = Boolean(userId && profile?.id === userId);
+
+  if (authReady && user && !profileLoading && profile && isCurrentUserProfile && isAdministrator) {
+    return (
+      <AdminDashboard
+        onSignOut={handleSignOut}
+        isSigningOut={busy === 'signout'}
+        signOutError={busy === 'signout' ? '' : error}
+      />
+    );
+  }
 
   return (
     <div className="oa-page">

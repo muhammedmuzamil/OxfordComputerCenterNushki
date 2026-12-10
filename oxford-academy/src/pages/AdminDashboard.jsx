@@ -385,7 +385,11 @@ function EmptyState({ title, message }) {
   );
 }
 
-export default function AdminDashboard({ onSignOut }) {
+export default function AdminDashboard({
+  onSignOut,
+  isSigningOut = false,
+  signOutError = "",
+}) {
   const [activeTab, setActiveTab] = useState("overview");
   const [students, setStudents] = useState(initialStudents);
   const [admissions, setAdmissions] = useState(initialAdmissions);
@@ -749,16 +753,19 @@ export default function AdminDashboard({ onSignOut }) {
               Admin Active
             </span>
             <button
-              onClick={() => window.location.assign("/")}
+              type="button"
+              onClick={() => window.location.assign("/home")}
               className="rounded-xl border border-white/15 px-3 py-2 text-xs font-bold transition hover:bg-white/10 sm:text-sm"
             >
               Home
             </button>
             <button
+              type="button"
               onClick={handleSignOut}
-              className="rounded-xl bg-[#F5B91B] px-3 py-2 text-xs font-black text-[#082B59] transition hover:bg-yellow-300 sm:text-sm"
+              disabled={isSigningOut}
+              className="rounded-xl bg-[#F5B91B] px-3 py-2 text-xs font-black text-[#082B59] transition hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-70 sm:text-sm"
             >
-              Sign out
+              {isSigningOut ? "Signing out…" : "Sign out"}
             </button>
           </div>
         </div>
@@ -782,6 +789,15 @@ export default function AdminDashboard({ onSignOut }) {
       </header>
 
       <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {signOutError && (
+          <div
+            className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"
+            role="alert"
+          >
+            {signOutError}
+          </div>
+        )}
+
         {/* Welcome */}
         <div className="admin-enter mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
