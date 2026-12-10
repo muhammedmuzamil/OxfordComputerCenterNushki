@@ -165,6 +165,16 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
   const studentRecord = getStudentForUser(data.students || [], user, profile);
   const studentName = getDisplayName(user, profile, studentRecord);
   const studentEmail = user?.email || profile?.email || "Email not provided";
+  const identityEmail = normalize(user?.email || metadata.email);
+  const identityName = normalize(profile?.full_name || metadata.full_name || metadata.name);
+  const directAdmissions = (data.admissions || []).filter((item) =>
+    (user?.id && item.userId === user.id)
+    || (identityEmail && normalize(item.email) === identityEmail)
+  );
+  const namedAdmissions = directAdmissions.length || !identityName
+    ? []
+    : (data.admissions || []).filter((item) => normalize(item.name) === identityName);
+  const latestAdmission = directAdmissions[0] || (namedAdmissions.length === 1 ? namedAdmissions[0] : null);
   const studentId = studentRecord?.id || profile?.student_id || metadata.student_id || "Pending enrollment";
   const courses = data.courses || [];
   const batches = data.batches || [];
@@ -324,7 +334,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
             <Metric label="Fee Status" value={studentRecord ? "Rs. " + COURSE_FEE.toLocaleString() : "Pending"} detail={studentRecord ? feeStatus : "Shown after enrollment"} mark="₨" tone={feeStatus === "Paid" ? "gold" : "slate"} />
             <Metric label="Active Assignments / Notices" value={activeUpdates.length} detail="From faculty and academy administration" mark="▣" tone="slate" />
           </div>
-          {!studentRecord && <div className="no-print rounded-[22px] border border-[#F5B91B]/50 bg-amber-50 p-5 sm:p-6" role="status"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F5B91B]/25 font-black text-[#082B59]">i</span><div className="min-w-0"><h2 className="font-black text-[#082B59]">Enrollment is awaiting confirmation</h2><p className="mt-1 text-sm leading-6 text-slate-600">Your account is signed in, but there is not yet an approved student record linked to it. Once the academy approves your admission, your course, batch, attendance, and fee information will appear here automatically.</p></div></div></div>}
+          {!studentRecord && <div className="no-print rounded-[22px] border border-[#F5B91B]/50 bg-amber-50 p-5 sm:p-6" role="status"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F5B91B]/25 font-black text-[#082B59]">i</span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-black text-[#082B59]">{latestAdmission?.status === "Approved" ? "Enrollment is being linked" : "Enrollment is awaiting confirmation"}</h2>{latestAdmission && <Badge value={latestAdmission.status} />}</div><p className="mt-1 text-sm leading-6 text-slate-600">{latestAdmission ? "Application " + latestAdmission.id + " for " + latestAdmission.course + (latestAdmission.preferredBatch || latestAdmission.batch ? " · " + (latestAdmission.preferredBatch || latestAdmission.batch) + " shift" : "") + " is " + String(latestAdmission.status || "Pending").toLowerCase() + ". Your student record, attendance, and Rs. 1,000 fee account will appear when enrollment is linked." : "Your account is signed in, but there is not yet an approved student record linked to it. Once the academy approves your admission, your course, batch, attendance, and fee information will appear here automatically."}</p></div></div></div>}
           <div className="grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
             <Panel className="no-print">
               <Heading eyebrow="Academic & fee snapshot" title="My Enrollment" description="Your enrollment details update from the academy register." />

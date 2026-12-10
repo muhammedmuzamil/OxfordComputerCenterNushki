@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
-import AdminDashboard from "./AdminDashboard";
-import Home from "./Home";
-import Login from "../Login";
+
+const AdminDashboard = lazy(() => import("./AdminDashboard"));
+const Home = lazy(() => import("./Home"));
+const Login = lazy(() => import("../Login"));
+
+function RouteLoading() {
+  return <main className="grid min-h-dvh place-items-center bg-[#f3f6fb] px-5 text-center text-sm font-semibold text-[#082B59]" role="status">Loading Oxford Academy…</main>;
+}
 
 function PublicLanding() {
   const [hasSession, setHasSession] = useState(false);
@@ -105,17 +110,17 @@ function App() {
   const queryMode = new URLSearchParams(window.location.search).get("mode");
 
   if (path === "/login" || path === "/signup") {
-    return <Login initialMode={path === "/signup" || queryMode === "signup" ? "signup" : "login"} />;
+    return <Suspense fallback={<RouteLoading />}><Login initialMode={path === "/signup" || queryMode === "signup" ? "signup" : "login"} /></Suspense>;
   }
   if (path === "/teacher" || path === "/faculty") {
-    return <Login initialMode="login" />;
+    return <Suspense fallback={<RouteLoading />}><Login initialMode="login" /></Suspense>;
   }
   if (path === "/student") {
-    return <Login initialMode="login" />;
+    return <Suspense fallback={<RouteLoading />}><Login initialMode="login" /></Suspense>;
   }
-  if (path === "/") return <PublicLanding />;
-  if (path === "/home") return <Home />;
-  return <Home />;
+  if (path === "/") return <Suspense fallback={<RouteLoading />}><PublicLanding /></Suspense>;
+  if (path === "/home") return <Suspense fallback={<RouteLoading />}><Home /></Suspense>;
+  return <Suspense fallback={<RouteLoading />}><Home /></Suspense>;
 }
 
 export default App;

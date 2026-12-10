@@ -205,7 +205,17 @@ export default function TeacherDashboard({
     const actualBatch = student.batchId || student.batch;
     if (actualBatch === batch.id) return true;
     if (student.batchId) return false;
-    return student.course === batch.course;
+    if (student.course !== batch.course) return false;
+    const preference = normalize(student.preferredBatch || student.batch);
+    if (["morning", "afternoon", "evening"].some((shift) => preference.includes(shift))) {
+      const match = String(batch.time || "").match(/(\d{1,2})(?::\d{2})?\s*(AM|PM)/i);
+      if (!match) return false;
+      const hour = Number(match[1]) % 12 + (match[2].toUpperCase() === "PM" ? 12 : 0);
+      if (preference.includes("morning")) return hour < 12;
+      if (preference.includes("afternoon")) return hour >= 12 && hour < 16;
+      return hour >= 16;
+    }
+    return true;
   };
 
   const facultyStudents = hasFacultyAssignment
@@ -388,6 +398,7 @@ export default function TeacherDashboard({
       description: assignmentForm.description.trim(),
       createdAt: new Date().toISOString(),
       author: teacherName,
+      authorId: user?.id || "",
       archived: false,
     };
     updateShared({ assignments: [item, ...assignments] });

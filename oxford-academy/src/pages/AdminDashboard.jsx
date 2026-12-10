@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
 import {
   hasStoredAdminDataField,
+  ensureAdminDataReady,
   loadAdminData,
   saveAdminData,
   subscribeAdminData,
@@ -139,8 +140,6 @@ const initialCourses = [
     available: true,
   },
 ];
-
-const initialAttendance = [];
 
 const initialNotices = [
   {
@@ -337,7 +336,7 @@ export default function AdminDashboard({
   const [courses, setCourses] = useState(() =>
     hasStoredAdminDataField("courses") ? sharedData.courses : initialCourses
   );
-  const [attendance, setAttendance] = useState(initialAttendance);
+  const [attendanceRecords, setAttendanceRecords] = useState(sharedData.attendanceRecords);
   const [notices, setNotices] = useState(() =>
     hasStoredAdminDataField("notices") ? sharedData.notices : initialNotices
   );
@@ -423,12 +422,17 @@ export default function AdminDashboard({
   }, [modal]);
 
   useEffect(() => {
-    const defaults = {};
-    if (!hasStoredAdminDataField("batches")) defaults.batches = batches;
-    if (!hasStoredAdminDataField("teachers")) defaults.teachers = teachers;
-    if (!hasStoredAdminDataField("courses")) defaults.courses = courses;
-    if (!hasStoredAdminDataField("notices")) defaults.notices = notices;
-    if (Object.keys(defaults).length) saveAdminData(defaults);
+    let active = true;
+    ensureAdminDataReady().then(() => {
+      if (!active) return;
+      const defaults = {};
+      if (!hasStoredAdminDataField("batches")) defaults.batches = batches;
+      if (!hasStoredAdminDataField("teachers")) defaults.teachers = teachers;
+      if (!hasStoredAdminDataField("courses")) defaults.courses = courses;
+      if (!hasStoredAdminDataField("notices")) defaults.notices = notices;
+      if (Object.keys(defaults).length) saveAdminData(defaults);
+    });
+    return () => { active = false; };
   }, [batches, teachers, courses, notices]);
 
   useEffect(() => subscribeAdminData((data) => {
@@ -438,6 +442,7 @@ export default function AdminDashboard({
     setTeachers(data.teachers);
     setCourses(data.courses);
     setNotices(data.notices);
+    setAttendanceRecords(data.attendanceRecords);
   }), []);
 
   const today = toLocalDateISO();
@@ -516,9 +521,15 @@ export default function AdminDashboard({
     0
   );
 
-  const filteredAttendance = attendance.filter(
-    (item) => attendanceBatch === "All" || item.batch === attendanceBatch
-  );
+  const filteredAttendance = Object.entries(attendanceRecords).flatMap(([key, records]) => {
+    const [date, batchId] = key.split("::");
+    if (date !== attendanceDate || (attendanceBatch !== "All" && attendanceBatch !== batchId)) return [];
+    return Object.entries(records || {}).flatMap(([studentId, record]) => {
+      const student = students.find((item) => item.id === studentId);
+      if (!student || !["Present", "Absent", "Late", "Excused"].includes(record?.status)) return [];
+      return [{ id: key + "::" + studentId, studentId, recordKey: key, name: student.name, batch: batchId, status: record.status }];
+    });
+  });
 
   const attendanceCounts = ["Present", "Absent", "Late", "Excused"].map(
     (status) => ({
@@ -620,16 +631,57 @@ export default function AdminDashboard({
       !alreadyEnrolled
     ) {
       approvalLocks.current.add(id);
+      const requestedShift = String(applicant.preferredBatch || applicant.batch || "").toLowerCase();
+      const hasRequestedShift = ["morning", "afternoon", "evening"].some((shift) => requestedShift.includes(shift));
+      const courseBatches = batches.filter((batch) => batch.course === applicant.course);
+      const shiftHour = (time) => {
+        const match = String(time || "").match(/(\d{1,2})(?::\d{2})?\s*(AM|PM)/i);
+        if (!match) return 12;
+        const hour = Number(match[1]) % 12 + (match[2].toUpperCase() === "PM" ? 12 : 0);
+        return hour;
+      };
+      const matchingShift = courseBatches.filter((batch) => {
+        const hour = shiftHour(batch.time);
+        if (requestedShift.includes("morning")) return hour < 12;
+        if (requestedShift.includes("afternoon")) return hour >= 12 && hour < 16;
+        if (requestedShift.includes("evening")) return hour >= 16;
+        return true;
+      });
+      let assignedBatch = (hasRequestedShift ? matchingShift : courseBatches)
+        .slice().sort((left, right) => Number(left.enrolled || 0) - Number(right.enrolled || 0))[0];
+      let nextBatches = [...batches];
+      if (!assignedBatch) {
+        const prefix = applicant.course.split(/\s+/).map((part) => part[0]).join("").toUpperCase().slice(0, 3) || "OXF";
+        let sequence = 1;
+        let batchId = prefix + "-" + String(sequence).padStart(2, "0");
+        while (nextBatches.some((batch) => batch.id === batchId)) {
+          sequence += 1;
+          batchId = prefix + "-" + String(sequence).padStart(2, "0");
+        }
+        const evening = requestedShift.includes("evening");
+        const afternoon = requestedShift.includes("afternoon");
+        assignedBatch = {
+          id: batchId, course: applicant.course, room: "Computer Lab",
+          days: "Mon, Wed, Fri",
+          time: evening ? "04:30 PM - 06:30 PM" : afternoon ? "02:00 PM - 04:00 PM" : "09:00 AM - 11:00 AM",
+          capacity: 25, enrolled: 0,
+        };
+        nextBatches.push(assignedBatch);
+      }
       const enrolledStudent = {
         id: createStudentId(),
         admissionId: id,
+        email: applicant.email || "",
+        userId: applicant.userId || "",
         name: applicant.name,
         father: applicant.father || "",
         phone: applicant.phone || "",
         dob: applicant.dob || "",
         qualification: applicant.qualification || "",
         course: applicant.course,
-        batch: applicant.batch,
+        batch: assignedBatch.id,
+        batchId: assignedBatch.id,
+        preferredBatch: applicant.preferredBatch || applicant.batch || "",
         admissionDate: applicant.date || today,
         enrollmentDate: today,
         fee: COURSE_FEE,
@@ -646,17 +698,20 @@ export default function AdminDashboard({
       const nextStudents = [enrolledStudent, ...currentStudents];
       setStudents(nextStudents);
       saveAdminData({ students: nextStudents });
-      const nextBatches = batches.map((batch) =>
-        batch.id === enrolledStudent.batch
+      nextBatches = nextBatches.map((batch) =>
+        batch.id === enrolledStudent.batchId
           ? { ...batch, enrolled: Math.min(batch.capacity, Number(batch.enrolled || 0) + 1) }
           : batch
       );
       setBatches(nextBatches);
-      const nextCourses = courses.map((course) =>
+      let nextCourses = courses.map((course) =>
         course.name === enrolledStudent.course
           ? { ...course, enrolled: Math.min(course.seats, Number(course.enrolled || 0) + 1) }
           : course
       );
+      if (!nextCourses.some((course) => course.name === enrolledStudent.course)) {
+        nextCourses = [...nextCourses, { id: "C-" + Date.now(), name: enrolledStudent.course, duration: "3 Months", fee: COURSE_FEE, seats: 25, enrolled: 1, available: true }];
+      }
       setCourses(nextCourses);
       saveAdminData({ batches: nextBatches, courses: nextCourses });
     }
@@ -860,9 +915,17 @@ export default function AdminDashboard({
   }
 
   function changeAttendance(id, status) {
-    setAttendance((current) =>
-      current.map((item) => (item.id === id ? { ...item, status } : item))
-    );
+    const item = filteredAttendance.find((row) => row.id === id);
+    if (!item) return;
+    const nextRecords = {
+      ...attendanceRecords,
+      [item.recordKey]: {
+        ...(attendanceRecords[item.recordKey] || {}),
+        [item.studentId]: { ...(attendanceRecords[item.recordKey]?.[item.studentId] || {}), status, markedAt: new Date().toISOString() },
+      },
+    };
+    setAttendanceRecords(nextRecords);
+    saveAdminData({ attendanceRecords: nextRecords });
   }
 
   function handleSignOut() {

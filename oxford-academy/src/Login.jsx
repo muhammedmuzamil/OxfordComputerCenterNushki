@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
 import logo from './assets/oxford-logo.png';
-import AdminDashboard from './pages/AdminDashboard';
-import TeacherDashboard from './pages/TeacherDashboard';
-import StudentDashboard from './pages/StudentDashboard';
+
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard'));
+const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
 
 const ROLE_LABELS = {
   admin: 'Administrator',
@@ -321,7 +322,7 @@ export default function Login({ initialMode = 'login' }) {
                   {busy === 'signout' ? 'Signing out...' : 'Sign out'}
                 </button>
               </>
-            ) : profile && hasKnownRole ? (
+            ) : profile && isCurrentUserProfile && hasKnownRole ? (
               <>
                 <p className="oa-subtitle">You are signed in</p>
 
@@ -352,7 +353,9 @@ export default function Login({ initialMode = 'login' }) {
               <>
                 <p className="oa-subtitle">We couldn’t load your account</p>
                 <p className="oa-muted oa-center">
-                  {profileError || 'Your profile is missing a supported role. Please try again or log out.'}
+                  {profileError || (profile && !isCurrentUserProfile
+                    ? 'The loaded profile did not match this signed-in account. Please try again or log out.'
+                    : 'Your profile is missing a supported role. Please try again or log out.')}
                 </p>
 
                 {error && (
@@ -521,6 +524,7 @@ export default function Login({ initialMode = 'login' }) {
                 {busy === 'facebook' ? 'Redirecting...' : 'Continue with Facebook'}
               </button>
             </div>
+            <a className="oa-home-link" href="/">← Back to Website</a>
           </>
         )}
       </main>
@@ -545,7 +549,7 @@ const styles = `
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
-  padding: clamp(16px, 4vw, 40px);
+  padding: clamp(10px, 2vh, 24px) clamp(14px, 3vw, 40px);
   font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   color: var(--ink);
   background:
@@ -564,7 +568,7 @@ const styles = `
   margin: auto;
   background: #ffffff;
   border-radius: 20px;
-  padding: clamp(22px, 5vw, 36px);
+  padding: clamp(18px, 3vh, 28px);
   border-top: 5px solid var(--gold);
   box-shadow: 0 24px 60px rgba(2, 8, 30, 0.45);
 }
@@ -573,14 +577,14 @@ const styles = `
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 6px;
 }
 
 .oa-logo {
   display: block;
-  width: clamp(110px, 32vw, 160px);
-  height: auto;
+  width: clamp(72px, 12vh, 108px);
+  height: clamp(72px, 12vh, 108px);
   max-width: 100%;
   object-fit: contain;
   filter: drop-shadow(0 6px 10px rgba(6, 19, 58, 0.25));
@@ -596,21 +600,21 @@ const styles = `
 }
 
 .oa-subtitle {
-  margin: 4px 0 20px;
+  margin: 2px 0 12px;
   text-align: center;
   font-size: 0.95rem;
   color: var(--muted);
 }
 
 .oa-muted { color: var(--muted); }
-.oa-center { text-align: center; margin: 24px 0 8px; }
+.oa-center { text-align: center; margin: 16px 0 8px; }
 
 .oa-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   padding: 4px;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
   background: #eef1f8;
   border-radius: 12px;
 }
@@ -618,7 +622,7 @@ const styles = `
 .oa-tab {
   appearance: none;
   border: 0;
-  padding: 11px 12px;
+  padding: 8px 12px;
   border-radius: 9px;
   background: transparent;
   color: var(--muted);
@@ -636,9 +640,9 @@ const styles = `
 
 .oa-tab:disabled { cursor: not-allowed; opacity: 0.6; }
 
-.oa-form { display: flex; flex-direction: column; gap: 14px; }
+.oa-form { display: flex; flex-direction: column; gap: 10px; }
 
-.oa-field { display: flex; flex-direction: column; gap: 6px; }
+.oa-field { display: flex; flex-direction: column; gap: 4px; }
 
 .oa-field label {
   font-size: 0.875rem;
@@ -649,7 +653,7 @@ const styles = `
 /* 16px font size stops iOS Safari from zooming the page when an input is focused. */
 .oa-field input {
   width: 100%;
-  padding: 12px 13px;
+  padding: 9px 12px;
   font: inherit;
   font-size: 16px;
   color: var(--ink);
@@ -711,8 +715,8 @@ const styles = `
   justify-content: center;
   gap: 10px;
   width: 100%;
-  min-height: 48px;
-  padding: 12px 16px;
+  min-height: 44px;
+  padding: 9px 14px;
   font: inherit;
   font-weight: 600;
   border-radius: 10px;
@@ -756,7 +760,7 @@ const styles = `
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 20px 0;
+  margin: 12px 0;
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -769,7 +773,18 @@ const styles = `
   background: var(--line);
 }
 
-.oa-social { display: flex; flex-direction: column; gap: 10px; }
+.oa-social { display: flex; flex-direction: column; gap: 8px; }
+
+.oa-home-link {
+  display: block;
+  margin-top: 14px;
+  color: var(--blue);
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.oa-home-link:hover { text-decoration: underline; }
 
 .oa-profile {
   margin: 0 0 20px;
@@ -822,6 +837,46 @@ const styles = `
 /* Tablets and desktops */
 @media (min-width: 768px) {
   .oa-card { max-width: 480px; }
+}
+
+@media (min-height: 740px) {
+  .oa-logo { width: clamp(82px, 11vh, 118px); height: clamp(82px, 11vh, 118px); }
+}
+
+@media (max-height: 760px) and (min-width: 600px) {
+  .oa-page { padding-top: 10px; padding-bottom: 10px; }
+  .oa-card { padding: 16px 26px; }
+  .oa-header { gap: 5px; margin-bottom: 2px; }
+  .oa-logo { width: 68px; height: 68px; }
+  .oa-title { font-size: 1.32rem; }
+  .oa-subtitle { margin-bottom: 8px; font-size: 0.88rem; }
+  .oa-tabs { margin-bottom: 8px; }
+  .oa-form { gap: 7px; }
+  .oa-field { gap: 3px; }
+  .oa-field label { font-size: 0.8rem; }
+  .oa-field input { padding-top: 7px; padding-bottom: 7px; }
+  .oa-btn { min-height: 40px; padding-top: 7px; padding-bottom: 7px; }
+  .oa-divider { margin: 8px 0; }
+  .oa-social { gap: 6px; }
+  .oa-home-link { margin-top: 8px; }
+}
+
+@media (max-height: 760px) and (max-width: 599px) {
+  .oa-page { padding-top: 8px; padding-bottom: 8px; }
+  .oa-card { padding: 16px 18px; }
+  .oa-header { gap: 4px; margin-bottom: 2px; }
+  .oa-logo { width: 60px; height: 60px; }
+  .oa-title { font-size: 1.22rem; }
+  .oa-subtitle { margin-bottom: 8px; font-size: 0.88rem; }
+  .oa-tabs { margin-bottom: 8px; }
+  .oa-form { gap: 7px; }
+  .oa-field { gap: 3px; }
+  .oa-field label { font-size: 0.8rem; }
+  .oa-field input { padding-top: 7px; padding-bottom: 7px; }
+  .oa-btn { min-height: 40px; padding-top: 7px; padding-bottom: 7px; }
+  .oa-divider { margin: 8px 0; }
+  .oa-social { gap: 6px; }
+  .oa-home-link { margin-top: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

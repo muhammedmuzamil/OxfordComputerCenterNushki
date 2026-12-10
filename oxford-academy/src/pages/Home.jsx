@@ -290,6 +290,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
     guardianName: "",
     dob: "",
     qualification: "",
+    email: "",
     phone: "",
     course: selectedCourse,
     batch: "",
@@ -299,19 +300,25 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
   const [submittedRequest, setSubmittedRequest] = useState(null);
   const [submissionError, setSubmissionError] = useState("");
   const [persistenceWarning, setPersistenceWarning] = useState(false);
+  const [backendNotice, setBackendNotice] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const update = (e) => {
     setForm((old) => ({ ...old, [e.target.name]: e.target.value }));
   };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmissionError("");
+    setBackendNotice("");
+    setSubmitting(true);
     try {
       const course = form.course.replace(/\s+Course$/i, "").trim();
       const result = createAdmissionRequest({
         name: form.studentName.trim(),
         father: form.guardianName.trim(),
+        email: form.email.trim().toLowerCase(),
         phone: form.phone.trim(),
         dob: form.dob,
         qualification: form.qualification.trim(),
@@ -322,9 +329,17 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         notes: form.notes.trim(),
       });
       setSubmittedRequest(result.request);
-      setPersistenceWarning(!result.persisted);
+      const sync = await result.syncPromise;
+      setPersistenceWarning(!result.persisted && !sync.synced);
+      setBackendNotice(sync.synced
+        ? "Your request is saved on this device and synchronized with the academy."
+        : sync.configured
+          ? "Your request is saved on this device. Online sync is unavailable right now; the academy can review it from this browser."
+          : "Your request is saved on this device and will remain available in this browser.");
     } catch {
       setSubmissionError("We could not submit your request. Please try again or contact the academy.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -344,6 +359,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-xs font-bold text-[#082B59]">
           Application reference: {submittedRequest.id}
         </p>
+        {backendNotice && <p className="mt-3 text-xs leading-5 text-slate-500">{backendNotice}</p>}
         {persistenceWarning && (
           <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
             Your request is available for this browser session, but browser storage is unavailable. Please contact the academy before closing this page.
@@ -429,6 +445,18 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         </label>
 
         <label className="text-sm font-semibold text-slate-700">
+          Email Address (for portal matching)
+          <input
+            type="email"
+            name="email"
+            value={form.email}
+            onChange={update}
+            placeholder="student@example.com"
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="text-sm font-semibold text-slate-700">
           Select Course *
           <select
             required
@@ -493,9 +521,10 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
 
       <button
         type="submit"
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] py-4 font-bold text-white shadow-lg shadow-blue-950/15 transition hover:-translate-y-0.5 hover:bg-[#10447c]"
+        disabled={submitting}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] py-4 font-bold text-white shadow-lg shadow-blue-950/15 transition hover:-translate-y-0.5 hover:bg-[#10447c] disabled:cursor-wait disabled:opacity-70"
       >
-        Submit Enrollment Details
+        {submitting ? "Submitting request..." : "Submit Enrollment Details"}
         <Icon name="arrow" size={18} />
       </button>
     </form>
