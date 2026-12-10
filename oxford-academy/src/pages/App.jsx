@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
-import { resolveAccountRole } from "../lib/accountRoles";
+import { OAUTH_DASHBOARD_HANDOFF_KEY, resolveAccountRole } from "../lib/accountRoles";
+import DashboardErrorBoundary from "../components/DashboardErrorBoundary";
 
 const AdminDashboard = lazy(() => import("./AdminDashboard"));
 const Home = lazy(() => import("./Home"));
@@ -10,32 +11,51 @@ function RouteLoading() {
   return <main className="grid min-h-dvh place-items-center bg-[#f3f6fb] px-5 text-center text-sm font-semibold text-[#082B59]" role="status">Loading Oxford Academy…</main>;
 }
 
+function hasOAuthCallback() {
+  const search = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return search.has("code") || hash.has("access_token") || hash.has("error");
+}
+
+function hasOAuthDashboardHandoff() {
+  try {
+    return window.sessionStorage.getItem(OAUTH_DASHBOARD_HANDOFF_KEY) === "pending";
+  } catch {
+    return false;
+  }
+}
+
+function clearOAuthDashboardHandoff() {
+  try {
+    window.sessionStorage.removeItem(OAUTH_DASHBOARD_HANDOFF_KEY);
+  } catch {
+    // The OAuth callback URL remains available as a fallback signal.
+  }
+}
+
 function PublicLanding() {
-  const [hasSession, setHasSession] = useState(false);
-  const [roleResolved, setRoleResolved] = useState(false);
-  const [isAdministrator, setIsAdministrator] = useState(false);
+  const [landingState, setLandingState] = useState(() =>
+    hasOAuthDashboardHandoff() || hasOAuthCallback() ? "resolving" : "home"
+  );
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
   useEffect(() => {
     let active = true;
     let requestId = 0;
+    let oauthHandoffPending = hasOAuthDashboardHandoff() || hasOAuthCallback();
 
-    async function resolveAdministrator(session) {
+    async function resolveOAuthDashboard(session) {
       const currentRequest = ++requestId;
       const userId = session?.user?.id;
       if (!userId) {
-        if (active && currentRequest === requestId) {
-          setHasSession(false);
-          setRoleResolved(true);
-          setIsAdministrator(false);
-        }
         return;
       }
-      if (active && currentRequest === requestId) {
-        setHasSession(true);
-        setRoleResolved(false);
-      }
+
+      // A saved session alone must not turn the public landing page into a
+      // dashboard route. Only a callback explicitly started by Login hands off.
+      if (!oauthHandoffPending && !hasOAuthDashboardHandoff()) return;
+      if (active && currentRequest === requestId) setLandingState("resolving");
 
       let profile = null;
       const retryDelays = [0, 350, 800, 1400];
@@ -58,22 +78,37 @@ function PublicLanding() {
       }
       if (!active || currentRequest !== requestId) return;
       const role = resolveAccountRole(session.user, profile);
-      setIsAdministrator(role === "admin");
-      setRoleResolved(true);
+      oauthHandoffPending = false;
+      clearOAuthDashboardHandoff();
+      setLandingState(role === "admin" ? "admin" : "login");
     }
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       // Defer profile I/O until Supabase finishes its auth event callback.
-      queueMicrotask(() => resolveAdministrator(session));
+      if (event === "SIGNED_OUT") {
+        oauthHandoffPending = false;
+        clearOAuthDashboardHandoff();
+        setLandingState("home");
+        return;
+      }
+      if (session?.user) queueMicrotask(() => resolveOAuthDashboard(session));
     });
 
     supabase.auth.getSession()
-      .then(({ data }) => resolveAdministrator(data?.session))
+      .then(({ data }) => {
+        if (data?.session?.user) {
+          resolveOAuthDashboard(data.session);
+        } else {
+          oauthHandoffPending = false;
+          clearOAuthDashboardHandoff();
+          if (active) setLandingState("home");
+        }
+      })
       .catch(() => {
         if (active) {
-          setHasSession(false);
-          setIsAdministrator(false);
-          setRoleResolved(true);
+          oauthHandoffPending = false;
+          clearOAuthDashboardHandoff();
+          setLandingState("home");
         }
       });
 
@@ -90,9 +125,8 @@ function PublicLanding() {
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
-      setHasSession(false);
-      setRoleResolved(true);
-      setIsAdministrator(false);
+      clearOAuthDashboardHandoff();
+      setLandingState("home");
     } catch (error) {
       setSignOutError(error?.message || "Could not sign out. Please try again.");
     } finally {
@@ -100,16 +134,23 @@ function PublicLanding() {
     }
   }
 
-  if (isAdministrator) {
+  if (landingState === "resolving") return <RouteLoading />;
+  if (landingState === "admin") {
     return (
-      <AdminDashboard
+      <DashboardErrorBoundary
         onSignOut={signOut}
         isSigningOut={isSigningOut}
         signOutError={signOutError}
-      />
+      >
+        <AdminDashboard
+          onSignOut={signOut}
+          isSigningOut={isSigningOut}
+          signOutError={signOutError}
+        />
+      </DashboardErrorBoundary>
     );
   }
-  if (hasSession && roleResolved) return <Login initialMode="login" />;
+  if (landingState === "login") return <Login initialMode="login" />;
   return <Home />;
 }
 

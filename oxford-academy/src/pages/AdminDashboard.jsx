@@ -181,6 +181,120 @@ const statusStyles = {
   "On Leave": "bg-amber-50 text-amber-700 border-amber-100",
 };
 
+function textValue(value, fallback = "") {
+  return value === undefined || value === null ? fallback : String(value);
+}
+
+function recordList(value) {
+  return Array.isArray(value) ? value.filter((record) => record && typeof record === "object" && !Array.isArray(record)) : [];
+}
+
+// The shared store validates collection shapes, while older local/remote records
+// can still omit individual fields. Normalize the dashboard's render contract at
+// its boundary so legacy records cannot crash the admin view.
+function normalizeDashboardData(value) {
+  const source = value && typeof value === "object" ? value : {};
+  const students = recordList(source.students).map((student) => ({
+    ...student,
+    id: textValue(student.id || student.studentId, "OXF-PENDING"),
+    name: textValue(student.name, "Unnamed student"),
+    father: textValue(student.father || student.guardianName),
+    phone: textValue(student.phone),
+    course: textValue(student.course, "Course pending"),
+    batch: textValue(student.batch, "Batch pending"),
+    qualification: textValue(student.qualification),
+    dob: textValue(student.dob),
+    feeStatus: student.feeStatus === "Paid" ? "Paid" : "Due",
+    history: recordList(student.history).map((payment) => ({
+      ...payment,
+      id: textValue(payment.id, "Payment"),
+      date: textValue(payment.date),
+      amount: Number(payment.amount || COURSE_FEE),
+    })),
+  }));
+
+  return {
+    students,
+    admissions: recordList(source.admissions).map((applicant) => ({
+      ...applicant,
+      id: textValue(applicant.id, "ADM-PENDING"),
+      name: textValue(applicant.name, "Unnamed applicant"),
+      father: textValue(applicant.father || applicant.guardianName),
+      phone: textValue(applicant.phone),
+      course: textValue(applicant.course, "Course pending"),
+      batch: textValue(applicant.batch || applicant.preferredBatch, "Batch pending"),
+      qualification: textValue(applicant.qualification),
+      status: textValue(applicant.status, "New"),
+    })),
+    batches: recordList(source.batches).map((batch) => ({
+      ...batch,
+      id: textValue(batch.id, "BATCH"),
+      course: textValue(batch.course, "Course pending"),
+      room: textValue(batch.room, "Room pending"),
+      days: textValue(batch.days),
+      time: textValue(batch.time),
+      capacity: Number(batch.capacity || 0),
+      enrolled: Number(batch.enrolled || 0),
+    })),
+    teachers: recordList(source.teachers).map((teacher) => ({
+      ...teacher,
+      id: textValue(teacher.id, "TEACHER"),
+      name: textValue(teacher.name, "Faculty member"),
+      phone: textValue(teacher.phone),
+      role: textValue(teacher.role, "Instructor"),
+      courses: Array.isArray(teacher.courses)
+        ? teacher.courses.map((course) => textValue(course)).filter(Boolean)
+        : [textValue(teacher.course)].filter(Boolean),
+      batch: Array.isArray(teacher.batch) ? teacher.batch.map((item) => textValue(item)).join(", ") : textValue(teacher.batch),
+      days: textValue(teacher.days),
+      time: textValue(teacher.time),
+      qualification: textValue(teacher.qualification),
+      status: textValue(teacher.status, "Active"),
+      reviewNotes: textValue(teacher.reviewNotes),
+    })),
+    courses: recordList(source.courses).map((course) => ({
+      ...course,
+      id: textValue(course.id, "COURSE"),
+      name: textValue(course.name, "Course"),
+      duration: textValue(course.duration),
+      fee: COURSE_FEE,
+      seats: Number(course.seats || 0),
+      enrolled: Number(course.enrolled || 0),
+      available: course.available !== false,
+    })),
+    notices: recordList(source.notices).map((notice) => ({
+      ...notice,
+      id: notice.id ?? `notice-${Date.now()}`,
+      title: textValue(notice.title, "Academy notice"),
+      message: textValue(notice.message),
+      date: textValue(notice.date),
+    })),
+    attendanceRecords: source.attendanceRecords && typeof source.attendanceRecords === "object" && !Array.isArray(source.attendanceRecords)
+      ? source.attendanceRecords
+      : {},
+  };
+}
+
+function getAttendanceRows(attendanceRecords, students, dateFilter = "All", batchFilter = "All") {
+  return Object.entries(attendanceRecords || {}).flatMap(([key, records]) => {
+    const [date, batchId] = key.split("::");
+    if ((dateFilter !== "All" && date !== dateFilter) || (batchFilter !== "All" && batchId !== batchFilter)) return [];
+    return Object.entries(records || {}).flatMap(([studentId, record]) => {
+      const student = students.find((item) => item.id === studentId);
+      if (!student || !["Present", "Absent", "Late", "Excused"].includes(record?.status)) return [];
+      return [{
+        id: `${key}::${studentId}`,
+        studentId,
+        recordKey: key,
+        date,
+        name: student.name,
+        batch: batchId,
+        status: record.status,
+      }];
+    });
+  });
+}
+
 function StatusBadge({ status }) {
   return (
     <span
@@ -324,7 +438,7 @@ export default function AdminDashboard({
   signOutError = "",
 }) {
   const [activeTab, setActiveTab] = useState("overview");
-  const [sharedData] = useState(() => loadAdminData());
+  const [sharedData] = useState(() => normalizeDashboardData(loadAdminData()));
   const [students, setStudents] = useState(sharedData.students);
   const [admissions, setAdmissions] = useState(sharedData.admissions);
   const [batches, setBatches] = useState(() =>
@@ -436,13 +550,14 @@ export default function AdminDashboard({
   }, [batches, teachers, courses, notices]);
 
   useEffect(() => subscribeAdminData((data) => {
-    setAdmissions(data.admissions);
-    setStudents(data.students);
-    setBatches(data.batches);
-    setTeachers(data.teachers);
-    setCourses(data.courses);
-    setNotices(data.notices);
-    setAttendanceRecords(data.attendanceRecords);
+    const safeData = normalizeDashboardData(data);
+    setAdmissions(safeData.admissions);
+    setStudents(safeData.students);
+    setBatches(safeData.batches);
+    setTeachers(safeData.teachers);
+    setCourses(safeData.courses);
+    setNotices(safeData.notices);
+    setAttendanceRecords(safeData.attendanceRecords);
   }), []);
 
   const today = toLocalDateISO();
@@ -521,15 +636,20 @@ export default function AdminDashboard({
     0
   );
 
-  const filteredAttendance = Object.entries(attendanceRecords).flatMap(([key, records]) => {
-    const [date, batchId] = key.split("::");
-    if (date !== attendanceDate || (attendanceBatch !== "All" && attendanceBatch !== batchId)) return [];
-    return Object.entries(records || {}).flatMap(([studentId, record]) => {
-      const student = students.find((item) => item.id === studentId);
-      if (!student || !["Present", "Absent", "Late", "Excused"].includes(record?.status)) return [];
-      return [{ id: key + "::" + studentId, studentId, recordKey: key, name: student.name, batch: batchId, status: record.status }];
-    });
-  });
+  const filteredAttendance = useMemo(
+    () => getAttendanceRows(attendanceRecords, students, attendanceDate, attendanceBatch),
+    [attendanceRecords, students, attendanceDate, attendanceBatch],
+  );
+  const todayAttendance = useMemo(
+    () => getAttendanceRows(attendanceRecords, students, today),
+    [attendanceRecords, students, today],
+  );
+  const selectedStudentAttendance = useMemo(
+    () => selectedStudent
+      ? getAttendanceRows(attendanceRecords, students).filter((record) => record.studentId === selectedStudent.id)
+      : [],
+    [attendanceRecords, students, selectedStudent],
+  );
 
   const attendanceCounts = ["Present", "Absent", "Late", "Excused"].map(
     (status) => ({
@@ -1211,7 +1331,7 @@ export default function AdminDashboard({
             <section className="grid gap-4 md:grid-cols-3">
               <div className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm">
                 <p className="text-xs font-black uppercase tracking-[.16em] text-cyan-700">Today&apos;s attendance</p>
-                <p className="mt-3 text-3xl font-black text-[#082B59]">{attendance.filter((item) => item.status === "Present").length}<span className="text-base font-bold text-slate-400"> / {attendance.length}</span></p>
+                <p className="mt-3 text-3xl font-black text-[#082B59]">{todayAttendance.filter((item) => item.status === "Present").length}<span className="text-base font-bold text-slate-400"> / {todayAttendance.length}</span></p>
                 <p className="mt-1 text-xs text-slate-500">Marked present · {currentDateLabel}</p>
               </div>
               <div className="rounded-[22px] border border-[#F5B91B]/30 bg-white p-5 shadow-sm">
@@ -2088,7 +2208,7 @@ export default function AdminDashboard({
               <InfoCell label="Fee collected today" value={`Rs. ${collectedToday.toLocaleString()}`} />
               <InfoCell label="Active faculty" value={activeTeachers.length} />
               <InfoCell label="Standard course fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} />
-              <InfoCell label="Attendance present" value={`${attendance.filter((item) => item.status === "Present").length} / ${attendance.length}`} />
+              <InfoCell label="Attendance present" value={`${selectedStudentAttendance.filter((item) => item.status === "Present").length} / ${selectedStudentAttendance.length}`} />
             </div>
           </div>
           <button

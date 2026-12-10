@@ -81,14 +81,15 @@ const COURSES = [
     icon: "💻",
     color: "blue",
     modules: [
-      "Introduction to Computers",
+      "Foundational computer skills and lab orientation",
       "Computer Hardware & Software",
       "Windows Operating System",
-      "Microsoft Word",
-      "Microsoft Excel",
-      "Microsoft PowerPoint",
+      "Basic MS Word: documents and formatting",
+      "MS Excel: worksheets, formulas and tables",
+      "MS PowerPoint: clear, polished presentations",
+      "InPage: Urdu and bilingual page layout",
       "Internet & Email",
-      "Typing and Practical Assignments",
+      "Typing practice and practical assignments",
     ],
   },
   {
@@ -109,6 +110,7 @@ const COURSES = [
       "Typography",
       "Adobe Photoshop",
       "Adobe Illustrator",
+      "CorelDRAW: vector illustration and print layouts",
       "Social Media Design",
       "Logo & Poster Design",
       "Practical Portfolio Projects",
@@ -128,12 +130,13 @@ const COURSES = [
     modules: [
       "Introduction to Video Editing",
       "Video Formats and Resolutions",
-      "Timeline and Editing Basics",
+      "Premiere Pro and CapCut workspace workflows",
+      "Timeline and editing basics",
       "Cutting and Trimming",
       "Transitions and Effects",
-      "Audio Editing",
-      "Color Correction",
-      "Exporting Projects",
+      "Audio cleanup, music and sound levels",
+      "Color correction and visual consistency",
+      "Export settings for web and social platforms",
     ],
   },
   {
@@ -157,6 +160,114 @@ const COURSES = [
       "Working with APIs",
       "Website Projects",
       "Introduction to Deployment",
+    ],
+  },
+  {
+    id: 5,
+    title: "MS Office & Digital Productivity",
+    category: "Basic Computer",
+    short: "Build confident day-to-day office skills through guided document, spreadsheet, and presentation projects.",
+    duration: "2 Months",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner",
+    icon: "MS",
+    color: "blue",
+    modules: [
+      "MS Word documents, page setup and professional formatting",
+      "Tables, lists, headers, footers and print preparation",
+      "MS Excel worksheets, formulas and common functions",
+      "Sorting, filtering, charts and practical data entry",
+      "MS PowerPoint layouts, themes and presentation structure",
+      "Images, charts and speaker-ready slide design",
+      "File organization, PDF export and sharing",
+      "Hands-on office assignments and review",
+    ],
+  },
+  {
+    id: 6,
+    title: "InPage, Urdu Typing & Publishing",
+    category: "Basic Computer",
+    short: "Practice Urdu keyboarding and create well-structured bilingual pages for print and digital use.",
+    duration: "6 Weeks",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner",
+    icon: "IN",
+    color: "cyan",
+    modules: [
+      "Keyboard familiarity and accurate typing posture",
+      "English and Urdu typing practice",
+      "InPage workspace, fonts and text flow",
+      "Urdu paragraphs, headings and page composition",
+      "Bilingual layouts and right-to-left formatting",
+      "Borders, columns and print-ready page setup",
+      "Proofreading, export and practical publishing tasks",
+    ],
+  },
+  {
+    id: 7,
+    title: "Brand Identity & Social Media Design",
+    category: "Designing",
+    short: "Create a cohesive visual identity and platform-ready promotional designs through practical briefs.",
+    duration: "2 Months",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner to Intermediate",
+    icon: "ID",
+    color: "purple",
+    modules: [
+      "Design principles, hierarchy and visual consistency",
+      "Photoshop image preparation and compositing",
+      "Illustrator and CorelDRAW vector artwork workflows",
+      "Logo concepts, color palettes and typography systems",
+      "Social post, story and banner layouts",
+      "Print-ready posters and export formats",
+      "Client brief, revisions and portfolio presentation",
+    ],
+  },
+  {
+    id: 8,
+    title: "Short-Form Video & Content Editing",
+    category: "Video Editing",
+    short: "Edit concise videos with clean pacing, readable titles, balanced audio, and platform-ready exports.",
+    duration: "2 Months",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Beginner to Intermediate",
+    icon: "SF",
+    color: "pink",
+    modules: [
+      "Shot selection and short-form story structure",
+      "CapCut and desktop editor project workflows",
+      "Vertical timelines, trimming and pacing",
+      "Captions, titles and accessible text placement",
+      "Transitions, effects and restrained motion",
+      "Voice, music and audio level balancing",
+      "Color consistency and social platform exports",
+      "Edit and review a complete short video project",
+    ],
+  },
+  {
+    id: 9,
+    title: "Modern Frontend Development with React",
+    category: "Web Development",
+    short: "Move from web fundamentals to reusable React interfaces and responsive, project-based frontend work.",
+    duration: "3 Months",
+    schedule: "Morning / Evening",
+    seats: "Limited Seats",
+    level: "Intermediate",
+    icon: "RE",
+    color: "cyan",
+    modules: [
+      "Semantic HTML and accessible page structure",
+      "Responsive CSS and layout systems",
+      "JavaScript modules, arrays and async data",
+      "React components, props and state",
+      "Forms, events and reusable interface patterns",
+      "Tailwind CSS utility workflows",
+      "API fundamentals and loading/error states",
+      "Build and present a responsive frontend project",
     ],
   },
 ];
@@ -213,23 +324,46 @@ function Icon({ name, size = 20, className = "" }) {
 
 function useReveal() {
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("ox-visible");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
-    );
+    const revealObserver = typeof IntersectionObserver === "undefined"
+      ? null
+      : new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("ox-visible");
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+      );
 
-    document.querySelectorAll(".ox-reveal").forEach((el) => {
-      observer.observe(el);
+    const observeReveals = (root) => {
+      if (root.nodeType !== Node.ELEMENT_NODE && root.nodeType !== Node.DOCUMENT_NODE) return;
+      const elements = [];
+      if (root.nodeType === Node.ELEMENT_NODE && root.matches(".ox-reveal")) elements.push(root);
+      elements.push(...root.querySelectorAll(".ox-reveal:not(.ox-visible)"));
+      elements.forEach((element) => {
+        if (revealObserver) revealObserver.observe(element);
+        else element.classList.add("ox-visible");
+      });
+    };
+
+    observeReveals(document);
+
+    // Category/search filters replace cards after mount. Observe those new nodes
+    // too so the reveal style can never leave a course at opacity: 0.
+    const mutationObserver = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => observeReveals(node));
+      });
     });
+    mutationObserver.observe(document.body, { childList: true, subtree: true });
 
-    return () => observer.disconnect();
+    return () => {
+      mutationObserver.disconnect();
+      revealObserver?.disconnect();
+    };
   }, []);
 }
 
@@ -544,7 +678,7 @@ function CourseCard({ course, onEnroll }) {
   };
 
   return (
-    <article className="group flex flex-col rounded-[25px] border border-slate-200/80 bg-white p-6 shadow-[0_8px_35px_rgba(8,43,89,0.045)] transition duration-500 hover:-translate-y-2 hover:border-[#16B8E8]/50 hover:shadow-[0_20px_50px_rgba(8,43,89,0.12)]">
+    <article className="group flex h-full min-w-0 flex-col rounded-[25px] border border-slate-200/80 bg-white p-5 shadow-[0_8px_35px_rgba(8,43,89,0.045)] transition duration-500 hover:-translate-y-1 hover:border-[#16B8E8]/50 hover:shadow-[0_20px_50px_rgba(8,43,89,0.12)] sm:p-6">
       <div className="flex items-start justify-between">
         <div
           className={`flex h-14 w-14 items-center justify-center rounded-2xl text-2xl ${
@@ -562,7 +696,7 @@ function CourseCard({ course, onEnroll }) {
         <span className="text-xs font-bold uppercase tracking-[0.15em] text-[#16B8E8]">
           {course.category}
         </span>
-        <h3 className="mt-2 text-xl font-extrabold leading-snug text-[#082B59]">
+        <h3 className="mt-2 min-h-[3.5rem] text-xl font-extrabold leading-snug text-[#082B59]">
           {course.title}
         </h3>
         <p className="mt-3 min-h-[66px] text-sm leading-6 text-slate-500">
@@ -686,10 +820,11 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [slidePaused]);
 
+  const activeCategory = CATEGORIES.includes(category) ? category : "All";
   const filteredCourses = useMemo(() => {
     return COURSES.filter((course) => {
       const matchesCategory =
-        category === "All" || course.category === category;
+        activeCategory === "All" || course.category === activeCategory;
 
       const query = search.trim().toLowerCase();
 
@@ -704,7 +839,11 @@ export default function Home() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [category, search]);
+  }, [activeCategory, search]);
+
+  const selectCategory = (nextCategory) => {
+    setCategory(CATEGORIES.includes(nextCategory) ? nextCategory : "All");
+  };
 
   const openEnrollment = (course = "") => {
     setSelectedCourse(course);
@@ -746,8 +885,8 @@ export default function Home() {
           opacity: 0;
           transform: translateY(28px) scale(.99);
           transition:
-            opacity .85s cubic-bezier(.2,.75,.25,1),
-            transform .85s cubic-bezier(.2,.75,.25,1);
+            opacity .85s cubic-bezier(.22,1,.36,1),
+            transform .85s cubic-bezier(.22,1,.36,1);
         }
         .ox-reveal.ox-visible {
           opacity: 1;
@@ -769,7 +908,7 @@ export default function Home() {
         .ox-float { animation: oxFloat 6s ease-in-out infinite; }
         .ox-pulse { animation: oxPulse 2.5s infinite; }
         .ox-slide-image {
-          animation: oxImage .9s cubic-bezier(.2,.75,.25,1);
+          animation: oxImage .9s cubic-bezier(.22,1,.36,1);
         }
         @keyframes oxImage {
           from { opacity: .3; transform: scale(1.04); }
@@ -1142,7 +1281,7 @@ export default function Home() {
           INTRODUCTION / HIGHLIGHT STRIP
       ===================================================== */}
 
-      <section className="relative z-10 mx-auto -mt-1 max-w-[1440px] px-5 sm:px-10 lg:px-16">
+      <section className="relative z-10 mx-auto mt-8 mb-10 max-w-[1440px] px-5 sm:mt-10 sm:mb-14 sm:px-10 lg:px-16">
         <div className="grid overflow-hidden rounded-[25px] bg-[#082B59] shadow-2xl shadow-[#082B59]/15 sm:grid-cols-2 lg:grid-cols-4">
           {[
             ["laptop", "Modern Learning", "Practical computer education"],
@@ -1265,7 +1404,7 @@ export default function Home() {
       >
         <div className="absolute inset-0 ox-grid-pattern opacity-[.15]" />
 
-        <div className="relative mx-auto max-w-[1440px] px-5 sm:px-10 lg:px-16">
+        <div className="relative mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-12">
           <div className="ox-reveal mx-auto max-w-2xl text-center">
             <span className="text-xs font-black uppercase tracking-[.22em] text-[#16B8E8]">
               EXPLORE YOUR POSSIBILITIES
@@ -1300,13 +1439,15 @@ export default function Home() {
               )}
             </div>
 
-            <div className="ox-category mt-7 flex gap-2 overflow-x-auto pb-3 md:flex-wrap md:justify-center">
+            <div className="ox-category mt-7 flex gap-2 overflow-x-auto pb-3 md:flex-wrap md:justify-center" role="group" aria-label="Filter courses by category">
               {CATEGORIES.map((item) => (
                 <button
                   key={item}
-                  onClick={() => setCategory(item)}
-                  className={`shrink-0 rounded-full px-5 py-3 text-xs font-bold transition duration-300 ${
-                    category === item
+                  type="button"
+                  onClick={() => selectCategory(item)}
+                  aria-pressed={activeCategory === item}
+                  className={`min-h-11 shrink-0 rounded-full px-5 py-3 text-xs font-bold transition duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5B91B] ${
+                    activeCategory === item
                       ? "bg-[#082B59] text-white shadow-lg shadow-[#082B59]/20"
                       : "border border-slate-200 bg-white text-slate-500 hover:border-[#16B8E8] hover:text-[#082B59]"
                   }`}
@@ -1318,9 +1459,9 @@ export default function Home() {
           </div>
 
           {/* Course grid */}
-          <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-8 grid min-w-0 auto-rows-fr items-stretch gap-5 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4" aria-live="polite" aria-label={`${filteredCourses.length} matching courses`}>
             {filteredCourses.map((course) => (
-              <div className="ox-reveal h-full" key={course.id}>
+              <div className="ox-reveal h-full min-w-0" key={course.id}>
                 <CourseCard course={course} onEnroll={openEnrollment} />
               </div>
             ))}

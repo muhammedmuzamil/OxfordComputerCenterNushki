@@ -472,7 +472,7 @@ export default function TeacherDashboard({
             <div className="hidden rounded-xl border border-[#F5B91B]/35 bg-white/5 px-3 py-2 text-right text-[10px] leading-4 text-blue-100 md:block">
               <span className="block font-black text-[#F5B91B]">Faculty Portal · Live</span>{todayLabel}
             </div>
-            <button type="button" onClick={() => window.location.assign("/")} className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-bold transition hover:bg-white/10 sm:px-4 sm:text-sm">Home</button>
+            <button type="button" onClick={() => window.location.assign("/home")} className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-bold transition hover:bg-white/10 sm:px-4 sm:text-sm">Home</button>
             <button type="button" onClick={handleSignOut} disabled={isSigningOut} className="min-h-11 rounded-xl bg-[#F5B91B] px-3 text-xs font-black text-[#082B59] transition hover:bg-yellow-300 disabled:opacity-60 sm:px-4 sm:text-sm">{isSigningOut ? "Signing out…" : "Sign out"}</button>
           </div>
         </div>

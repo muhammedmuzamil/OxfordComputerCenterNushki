@@ -8,6 +8,8 @@ const ROLE_ALIASES = {
   learner: "student",
 };
 
+export const OAUTH_DASHBOARD_HANDOFF_KEY = "oxford-academy:oauth-dashboard-handoff";
+
 const STAFF_ACCOUNTS = {
   admin: {
     email: "shabeerazad362@gmail.com",

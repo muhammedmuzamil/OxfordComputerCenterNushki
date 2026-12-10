@@ -1,7 +1,8 @@
 import { lazy, useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
-import { getTrustedStaffRole, resolveAccountRole } from './lib/accountRoles';
+import { getTrustedStaffRole, OAUTH_DASHBOARD_HANDOFF_KEY, resolveAccountRole } from './lib/accountRoles';
 import logo from './assets/oxford-logo.png';
+import DashboardErrorBoundary from './components/DashboardErrorBoundary';
 
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard'));
@@ -239,6 +240,11 @@ export default function Login({ initialMode = 'login' }) {
     setBusy(provider);
 
     try {
+      try {
+        window.sessionStorage.setItem(OAUTH_DASHBOARD_HANDOFF_KEY, 'pending');
+      } catch {
+        // The OAuth callback URL is also checked on the landing route when storage is unavailable.
+      }
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo: window.location.origin },
@@ -246,6 +252,11 @@ export default function Login({ initialMode = 'login' }) {
       if (oauthError) throw oauthError;
       // On success the browser redirects to the provider, so keep the buttons disabled.
     } catch (err) {
+      try {
+        window.sessionStorage.removeItem(OAUTH_DASHBOARD_HANDOFF_KEY);
+      } catch {
+        // Ignore storage errors; the sign-in error remains visible below.
+      }
       setError(err?.message || `Could not continue with ${provider}. Please try again.`);
       setBusy('');
     }
@@ -299,35 +310,53 @@ export default function Login({ initialMode = 'login' }) {
 
   if (authReady && user && !profileLoading && resolvedProfile && isCurrentUserProfile && isAdministrator) {
     return (
-      <AdminDashboard
+      <DashboardErrorBoundary
         onSignOut={handleSignOut}
         isSigningOut={busy === 'signout'}
         signOutError={busy === 'signout' ? '' : error}
-      />
+      >
+        <AdminDashboard
+          onSignOut={handleSignOut}
+          isSigningOut={busy === 'signout'}
+          signOutError={busy === 'signout' ? '' : error}
+        />
+      </DashboardErrorBoundary>
     );
   }
 
   if (authReady && user && !profileLoading && resolvedProfile && isCurrentUserProfile && isTeacher) {
     return (
-      <TeacherDashboard
-        user={user}
-        profile={resolvedProfile}
+      <DashboardErrorBoundary
         onSignOut={handleSignOut}
         isSigningOut={busy === 'signout'}
         signOutError={busy === 'signout' ? '' : error}
-      />
+      >
+        <TeacherDashboard
+          user={user}
+          profile={resolvedProfile}
+          onSignOut={handleSignOut}
+          isSigningOut={busy === 'signout'}
+          signOutError={busy === 'signout' ? '' : error}
+        />
+      </DashboardErrorBoundary>
     );
   }
 
   if (authReady && user && !profileLoading && resolvedProfile && isCurrentUserProfile && isStudent) {
     return (
-      <StudentDashboard
-        user={user}
-        profile={resolvedProfile}
+      <DashboardErrorBoundary
         onSignOut={handleSignOut}
         isSigningOut={busy === 'signout'}
         signOutError={busy === 'signout' ? '' : error}
-      />
+      >
+        <StudentDashboard
+          user={user}
+          profile={resolvedProfile}
+          onSignOut={handleSignOut}
+          isSigningOut={busy === 'signout'}
+          signOutError={busy === 'signout' ? '' : error}
+        />
+      </DashboardErrorBoundary>
     );
   }
 
@@ -617,9 +646,9 @@ const styles = `
 
 .oa-logo {
   display: block;
-  width: clamp(76px, 12.4vh, 112px);
-  height: clamp(76px, 12.4vh, 112px);
-  margin-top: -4px;
+  width: clamp(90px, 15vh, 136px);
+  height: clamp(90px, 15vh, 136px);
+  margin-top: -10px;
   max-width: 100%;
   object-fit: contain;
   filter: drop-shadow(0 6px 10px rgba(6, 19, 58, 0.25));
@@ -875,14 +904,14 @@ const styles = `
 }
 
 @media (min-height: 740px) {
-  .oa-logo { width: clamp(86px, 12vh, 124px); height: clamp(86px, 12vh, 124px); }
+  .oa-logo { width: clamp(108px, 14vh, 142px); height: clamp(108px, 14vh, 142px); }
 }
 
 @media (max-height: 760px) and (min-width: 600px) {
   .oa-page { padding-top: 10px; padding-bottom: 10px; }
   .oa-card { padding: 16px 26px; }
   .oa-header { gap: 5px; margin-bottom: 2px; }
-  .oa-logo { width: 74px; height: 74px; }
+  .oa-logo { width: 112px; height: 112px; }
   .oa-title { font-size: 1.32rem; }
   .oa-subtitle { margin-bottom: 8px; font-size: 0.88rem; }
   .oa-tabs { margin-bottom: 8px; }
@@ -900,7 +929,7 @@ const styles = `
   .oa-page { padding-top: 8px; padding-bottom: 8px; }
   .oa-card { padding: 16px 18px; }
   .oa-header { gap: 4px; margin-bottom: 2px; }
-  .oa-logo { width: 64px; height: 64px; }
+  .oa-logo { width: 96px; height: 96px; }
   .oa-title { font-size: 1.22rem; }
   .oa-subtitle { margin-bottom: 8px; font-size: 0.88rem; }
   .oa-tabs { margin-bottom: 8px; }
