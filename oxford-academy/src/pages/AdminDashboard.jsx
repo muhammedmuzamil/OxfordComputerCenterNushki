@@ -2,6 +2,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
 import {
+  ACADEMY_LAB_NAME,
+  DEFAULT_ACADEMY_SESSIONS,
+  formatSessionTime,
   hasStoredAdminDataField,
   ensureAdminDataReady,
   deleteStudentRecord,
@@ -12,7 +15,8 @@ import {
 } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
-const EVENING_TIME = "04:30 PM - 06:30 PM";
+const SCHOOL_DAYS = "Monday to Friday";
+const DEFAULT_SESSION_TIME = formatSessionTime(DEFAULT_ACADEMY_SESSIONS[0]);
 
 function toLocalDateISO(date = new Date()) {
   const year = date.getFullYear();
@@ -25,40 +29,60 @@ const initialBatches = [
   {
     id: "BC-01",
     course: "Basic Computer",
-    room: "Computer Lab 1",
-    days: "Mon, Wed, Fri",
-    shift: "Evening",
-    time: "04:30 PM - 06:30 PM",
+    room: ACADEMY_LAB_NAME,
+    sessionId: "boys-1",
+    sessionName: DEFAULT_ACADEMY_SESSIONS[0].name,
+    days: SCHOOL_DAYS,
+    shift: DEFAULT_ACADEMY_SESSIONS[0].name,
+    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[0]),
     capacity: 25,
     enrolled: 0,
   },
   {
     id: "GD-01",
     course: "Graphic Designing",
-    room: "Design Lab",
-    days: "Mon, Tue, Thu",
-    shift: "Evening",
-    time: "04:30 PM - 06:30 PM",
+    room: ACADEMY_LAB_NAME,
+    sessionId: "boys-1",
+    sessionName: DEFAULT_ACADEMY_SESSIONS[0].name,
+    days: SCHOOL_DAYS,
+    shift: DEFAULT_ACADEMY_SESSIONS[0].name,
+    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[0]),
     capacity: 20,
     enrolled: 0,
   },
   {
     id: "VE-01",
     course: "Video Editing",
-    room: "Media Lab",
-    days: "Tue, Thu, Sat",
-    shift: "Evening",
-    time: "04:30 PM - 06:30 PM",
+    room: ACADEMY_LAB_NAME,
+    sessionId: "females-1",
+    sessionName: DEFAULT_ACADEMY_SESSIONS[1].name,
+    days: SCHOOL_DAYS,
+    shift: DEFAULT_ACADEMY_SESSIONS[1].name,
+    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[1]),
     capacity: 20,
     enrolled: 0,
   },
   {
     id: "WD-01",
     course: "Web Development",
-    room: "Computer Lab 2",
-    days: "Mon, Wed, Sat",
-    shift: "Evening",
-    time: "04:30 PM - 06:30 PM",
+    room: ACADEMY_LAB_NAME,
+    sessionId: "females-2",
+    sessionName: DEFAULT_ACADEMY_SESSIONS[2].name,
+    days: SCHOOL_DAYS,
+    shift: DEFAULT_ACADEMY_SESSIONS[2].name,
+    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[2]),
+    capacity: 20,
+    enrolled: 0,
+  },
+  {
+    id: "MO-01",
+    course: "MS Office",
+    room: ACADEMY_LAB_NAME,
+    sessionId: "boys-1",
+    sessionName: DEFAULT_ACADEMY_SESSIONS[0].name,
+    days: SCHOOL_DAYS,
+    shift: DEFAULT_ACADEMY_SESSIONS[0].name,
+    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[0]),
     capacity: 20,
     enrolled: 0,
   },
@@ -72,8 +96,8 @@ const initialTeachers = [
     role: "Senior Instructor",
     courses: ["Basic Computer", "Web Development"],
     batch: "BC-01, WD-01",
-    days: "Mon, Wed, Sat",
-    time: "04:30 PM - 06:30 PM",
+    days: SCHOOL_DAYS,
+    time: DEFAULT_SESSION_TIME,
     qualification: "BS Computer Science",
     status: "Active",
     reviewRating: 4.8,
@@ -86,8 +110,8 @@ const initialTeachers = [
     role: "Graphic Design Instructor",
     courses: ["Graphic Designing"],
     batch: "GD-01",
-    days: "Mon, Tue, Thu",
-    time: "04:30 PM - 06:30 PM",
+    days: SCHOOL_DAYS,
+    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[1]),
     qualification: "BFA Graphic Design",
     status: "Active",
     reviewRating: 4.7,
@@ -100,12 +124,12 @@ const initialTeachers = [
     role: "Media Instructor",
     courses: ["Video Editing"],
     batch: "VE-01",
-    days: "Tue, Thu, Sat",
-    time: "04:30 PM - 06:30 PM",
+    days: SCHOOL_DAYS,
+    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[2]),
     qualification: "Diploma in Media Production",
     status: "On Leave",
     reviewRating: 4.5,
-    reviewNotes: "Reliable technical support for the media lab.",
+    reviewNotes: "Reliable technical support in the Oxford Computer Lab.",
   },
 ];
 
@@ -141,6 +165,15 @@ const initialCourses = [
     id: "C-04",
     name: "Web Development",
     duration: "6 Months",
+    fee: COURSE_FEE,
+    seats: 20,
+    enrolled: 0,
+    available: true,
+  },
+  {
+    id: "C-05",
+    name: "MS Office",
+    duration: "2 Months",
     fee: COURSE_FEE,
     seats: 20,
     enrolled: 0,
@@ -202,50 +235,82 @@ function recordList(value) {
 // its boundary so legacy records cannot crash the admin view.
 function normalizeDashboardData(value) {
   const source = value && typeof value === "object" ? value : {};
-  const students = recordList(source.students).map((student) => ({
-    ...student,
-    id: textValue(student.id || student.studentId, "OXF-PENDING"),
-    name: textValue(student.name, "Unnamed student"),
-    father: textValue(student.father || student.guardianName),
-    phone: textValue(student.phone),
-    course: textValue(student.course, "Course pending"),
-    batch: textValue(student.batch, "Batch pending"),
-    qualification: textValue(student.qualification),
-    dob: textValue(student.dob),
-    feeStatus: student.feeStatus === "Paid" ? "Paid" : "Due",
-    history: recordList(student.history).map((payment) => ({
-      ...payment,
-      id: textValue(payment.id, "Payment"),
-      date: textValue(payment.date),
-      amount: Number(payment.amount || COURSE_FEE),
-    })),
-  }));
-
-  return {
-    students,
-    admissions: recordList(source.admissions).map((applicant) => ({
+  const sessions = DEFAULT_ACADEMY_SESSIONS.map((defaults) => {
+    const saved = recordList(source.sessions).find((session) => session.id === defaults.id) || {};
+    const session = {
+      ...saved,
+      ...defaults,
+      startTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.startTime || "") ? saved.startTime : defaults.startTime,
+      endTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.endTime || "") ? saved.endTime : defaults.endTime,
+    };
+    return { ...session, time: formatSessionTime(session) };
+  });
+  const sessionById = new Map(sessions.map((session) => [session.id, session]));
+  const batches = recordList(source.batches).map((batch, index) => {
+    const session = sessionById.get(batch.sessionId) || sessions[index % sessions.length];
+    return {
+      ...batch,
+      id: textValue(batch.id, "BATCH"),
+      course: textValue(batch.course, "Course pending"),
+      room: ACADEMY_LAB_NAME,
+      sessionId: session.id,
+      sessionName: session.name,
+      days: SCHOOL_DAYS,
+      shift: session.name,
+      time: session.time,
+      capacity: Number(batch.capacity || 0),
+      enrolled: Number(batch.enrolled || 0),
+    };
+  });
+  const getSession = (value, index = 0) => {
+    const text = String(value || "").trim().toLowerCase();
+    const direct = sessions.find((session) => session.id.toLowerCase() === text || session.name.toLowerCase() === text);
+    if (direct) return direct;
+    const matchedBatch = batches.find((batch) => batch.id === String(value || ""));
+    return matchedBatch ? sessionById.get(matchedBatch.sessionId) : sessions[index % sessions.length];
+  };
+  const students = recordList(source.students).map((student, index) => {
+    const actualBatch = student.batchId || student.batch;
+    const batch = batches.find((item) => item.id === String(actualBatch || ""));
+    const session = getSession(student.sessionId || batch?.sessionId || student.preferredBatch || actualBatch, index);
+    return {
+      ...student,
+      id: textValue(student.id || student.studentId, "OXF-PENDING"),
+      name: textValue(student.name, "Unnamed student"),
+      father: textValue(student.father || student.guardianName),
+      phone: textValue(student.phone),
+      course: textValue(student.course, "Course pending"),
+      batch: textValue(student.batch, "Batch pending"),
+      sessionId: session.id,
+      preferredBatch: session.name,
+      qualification: textValue(student.qualification),
+      dob: textValue(student.dob),
+      feeStatus: student.feeStatus === "Paid" ? "Paid" : "Due",
+      history: recordList(student.history).map((payment) => ({
+        ...payment,
+        id: textValue(payment.id, "Payment"),
+        date: textValue(payment.date),
+        amount: Number(payment.amount || COURSE_FEE),
+      })),
+    };
+  });
+  const admissions = recordList(source.admissions).map((applicant, index) => {
+    const session = getSession(applicant.sessionId || applicant.preferredSession || applicant.batch || applicant.preferredBatch, index);
+    return {
       ...applicant,
       id: textValue(applicant.id, "ADM-PENDING"),
       name: textValue(applicant.name, "Unnamed applicant"),
       father: textValue(applicant.father || applicant.guardianName),
       phone: textValue(applicant.phone),
       course: textValue(applicant.course, "Course pending"),
-      batch: textValue(applicant.batch || applicant.preferredBatch, "Batch pending"),
+      batch: session.name,
+      sessionId: session.id,
+      preferredBatch: session.name,
       qualification: textValue(applicant.qualification),
       status: textValue(applicant.status, "New"),
-    })),
-    batches: recordList(source.batches).map((batch) => ({
-      ...batch,
-      id: textValue(batch.id, "BATCH"),
-      course: textValue(batch.course, "Course pending"),
-      room: textValue(batch.room, "Room pending"),
-      days: textValue(batch.days),
-      shift: "Evening",
-      time: EVENING_TIME,
-      capacity: Number(batch.capacity || 0),
-      enrolled: Number(batch.enrolled || 0),
-    })),
-    teachers: recordList(source.teachers).map((teacher) => ({
+    };
+  });
+  const teachers = recordList(source.teachers).map((teacher) => ({
       ...teacher,
       id: textValue(teacher.id, "TEACHER"),
       name: textValue(teacher.name, "Faculty member"),
@@ -255,22 +320,33 @@ function normalizeDashboardData(value) {
         ? teacher.courses.map((course) => textValue(course)).filter(Boolean)
         : [textValue(teacher.course)].filter(Boolean),
       batch: Array.isArray(teacher.batch) ? teacher.batch.map((item) => textValue(item)).join(", ") : textValue(teacher.batch),
-      days: textValue(teacher.days),
-      time: EVENING_TIME,
+      days: SCHOOL_DAYS,
+      time: textValue(teacher.time, DEFAULT_SESSION_TIME),
       qualification: textValue(teacher.qualification),
       status: textValue(teacher.status, "Active"),
       reviewNotes: textValue(teacher.reviewNotes),
-    })),
-    courses: recordList(source.courses).map((course) => ({
+    }));
+  const courses = recordList(source.courses).map((course) => ({
       ...course,
       id: textValue(course.id, "COURSE"),
-      name: textValue(course.name, "Course"),
+      name: textValue(course.name === "MS Office & Digital Productivity" ? "MS Office" : course.name, "Course"),
       duration: textValue(course.duration),
       fee: COURSE_FEE,
       seats: Number(course.seats || 0),
       enrolled: Number(course.enrolled || 0),
       available: course.available !== false,
-    })),
+    }));
+  if (!courses.some((course) => course.name.trim().toLowerCase() === "ms office")) {
+    courses.push({ id: "C-05", name: "MS Office", duration: "2 Months", fee: COURSE_FEE, seats: 20, enrolled: 0, available: true });
+  }
+
+  return {
+    students,
+    admissions,
+    batches,
+    sessions,
+    teachers,
+    courses,
     notices: recordList(source.notices).map((notice) => ({
       ...notice,
       id: notice.id ?? `notice-${Date.now()}`,
@@ -453,6 +529,7 @@ export default function AdminDashboard({
   const [batches, setBatches] = useState(() =>
     hasStoredAdminDataField("batches") ? sharedData.batches : initialBatches
   );
+  const [sessions, setSessions] = useState(sharedData.sessions.length ? sharedData.sessions : DEFAULT_ACADEMY_SESSIONS);
   const [teachers, setTeachers] = useState(() =>
     hasStoredAdminDataField("teachers") ? sharedData.teachers : initialTeachers
   );
@@ -500,8 +577,8 @@ export default function AdminDashboard({
     role: "Instructor",
     course: "Basic Computer",
     batch: "BC-01",
-    days: "Mon, Wed, Fri",
-    time: "04:30 PM - 06:30 PM",
+    days: SCHOOL_DAYS,
+    time: DEFAULT_SESSION_TIME,
     qualification: "",
     status: "Active",
     reviewRating: 5,
@@ -514,8 +591,8 @@ export default function AdminDashboard({
     role: "Instructor",
     course: "Basic Computer",
     batch: "BC-01",
-    days: "",
-    time: "",
+    days: SCHOOL_DAYS,
+    time: DEFAULT_SESSION_TIME,
     qualification: "",
     status: "Active",
     reviewRating: 5,
@@ -524,11 +601,14 @@ export default function AdminDashboard({
   const [batchForm, setBatchForm] = useState({
     id: "",
     course: "Basic Computer",
-    room: "Computer Lab 1",
-    days: "Mon, Wed, Fri",
-    time: "04:30 PM - 06:30 PM",
+    room: ACADEMY_LAB_NAME,
+    sessionId: "boys-1",
+    days: SCHOOL_DAYS,
+    time: DEFAULT_SESSION_TIME,
     capacity: "20",
   });
+  const [sessionForm, setSessionForm] = useState(() => DEFAULT_ACADEMY_SESSIONS.map(({ id, startTime, endTime }) => ({ id, startTime, endTime })));
+  const [sessionFormError, setSessionFormError] = useState("");
 
   useEffect(() => {
     if (!modal) return undefined;
@@ -549,6 +629,7 @@ export default function AdminDashboard({
     ensureAdminDataReady().then(() => {
       if (!active) return;
       const defaults = {};
+      if (!hasStoredAdminDataField("sessions")) defaults.sessions = sessions;
       if (!hasStoredAdminDataField("batches")) defaults.batches = batches;
       if (!hasStoredAdminDataField("teachers")) defaults.teachers = teachers;
       if (!hasStoredAdminDataField("courses")) defaults.courses = courses;
@@ -556,13 +637,14 @@ export default function AdminDashboard({
       if (Object.keys(defaults).length) saveAdminData(defaults);
     });
     return () => { active = false; };
-  }, [batches, teachers, courses, notices]);
+  }, [batches, sessions, teachers, courses, notices]);
 
   useEffect(() => subscribeAdminData((data) => {
     const safeData = normalizeDashboardData(data);
     setAdmissions(safeData.admissions);
     setStudents(safeData.students);
     setBatches(safeData.batches);
+    setSessions(safeData.sessions);
     setTeachers(safeData.teachers);
     setCourses(safeData.courses);
     setNotices(safeData.notices);
@@ -574,6 +656,7 @@ export default function AdminDashboard({
     setAdmissions(safeData.admissions);
     setStudents(safeData.students);
     setBatches(safeData.batches);
+    setSessions(safeData.sessions);
     setCourses(safeData.courses);
     setAttendanceRecords(safeData.attendanceRecords);
   }
@@ -746,8 +829,8 @@ export default function AdminDashboard({
       role: teacher.role || "Instructor",
       course: teacher.courses?.[0] || "Basic Computer",
       batch: teacher.batch || "",
-      days: teacher.days || "",
-      time: EVENING_TIME,
+      days: SCHOOL_DAYS,
+      time: teacher.time || DEFAULT_SESSION_TIME,
       qualification: teacher.qualification || "",
       status: teacher.status || "Active",
       reviewRating: teacher.reviewRating || 5,
@@ -787,10 +870,15 @@ export default function AdminDashboard({
       const currentBatches = savedData.batches.length ? savedData.batches : batches;
       const currentCourses = savedData.courses.length ? savedData.courses : courses;
       const courseBatches = currentBatches.filter((batch) => batch.course === applicant.course);
+      const requestedSessionId = sessions.some((session) => session.id === applicant.sessionId)
+        ? applicant.sessionId
+        : sessions[0]?.id;
       let assignedBatch = courseBatches
+        .filter((batch) => batch.sessionId === requestedSessionId)
         .slice().sort((left, right) => Number(left.enrolled || 0) - Number(right.enrolled || 0))[0];
       let nextBatches = [...currentBatches];
       if (!assignedBatch) {
+        const session = sessions.find((item) => item.id === requestedSessionId) || sessions[0];
         const prefix = applicant.course.split(/\s+/).map((part) => part[0]).join("").toUpperCase().slice(0, 3) || "OXF";
         let sequence = 1;
         let batchId = prefix + "-" + String(sequence).padStart(2, "0");
@@ -799,10 +887,12 @@ export default function AdminDashboard({
           batchId = prefix + "-" + String(sequence).padStart(2, "0");
         }
         assignedBatch = {
-          id: batchId, course: applicant.course, room: "Computer Lab",
-          days: "Mon, Wed, Fri",
-          shift: "Evening",
-          time: "04:30 PM - 06:30 PM",
+          id: batchId, course: applicant.course, room: ACADEMY_LAB_NAME,
+          sessionId: session.id,
+          sessionName: session.name,
+          days: SCHOOL_DAYS,
+          shift: session.name,
+          time: session.time,
           capacity: 25, enrolled: 0,
         };
         nextBatches.push(assignedBatch);
@@ -820,7 +910,8 @@ export default function AdminDashboard({
         course: applicant.course,
         batch: assignedBatch.id,
         batchId: assignedBatch.id,
-        preferredBatch: "Evening",
+        sessionId: assignedBatch.sessionId,
+        preferredBatch: assignedBatch.sessionName,
         admissionDate: applicant.date || today,
         enrollmentDate: today,
         fee: COURSE_FEE,
@@ -958,8 +1049,8 @@ export default function AdminDashboard({
       role: "Instructor",
       course: "Basic Computer",
       batch: "BC-01",
-      days: "Mon, Wed, Fri",
-      time: "04:30 PM - 06:30 PM",
+      days: SCHOOL_DAYS,
+      time: DEFAULT_SESSION_TIME,
       qualification: "",
       status: "Active",
       reviewRating: 5,
@@ -1001,14 +1092,50 @@ export default function AdminDashboard({
     setTeacherFilter("All");
   }
 
+  function openSessionEditor() {
+    setSessionForm(sessions.map(({ id, startTime, endTime }) => ({ id, startTime, endTime })));
+    setSessionFormError("");
+    setModal("sessionTimings");
+  }
+
+  function saveSessionTimings(event) {
+    event.preventDefault();
+    const hasInvalidRange = sessionForm.some(({ startTime, endTime }) => {
+      if (!startTime || !endTime) return true;
+      const startMinutes = Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3, 5));
+      const endMinutes = Number(endTime.slice(0, 2)) * 60 + Number(endTime.slice(3, 5));
+      return endMinutes <= startMinutes;
+    });
+    if (hasInvalidRange) {
+      setSessionFormError("Each session needs a valid start and end time, with the end after the start.");
+      return;
+    }
+    const nextSessions = DEFAULT_ACADEMY_SESSIONS.map((defaults) => {
+      const edited = sessionForm.find((session) => session.id === defaults.id);
+      const session = { ...defaults, startTime: edited?.startTime || defaults.startTime, endTime: edited?.endTime || defaults.endTime };
+      return { ...session, time: formatSessionTime(session) };
+    });
+    const snapshot = normalizeDashboardData(saveAdminData({ sessions: nextSessions }).data);
+    setSessions(snapshot.sessions);
+    setBatches(snapshot.batches);
+    setTeachers(snapshot.teachers);
+    setModal(null);
+  }
+
   function addBatch(e) {
     e.preventDefault();
     if (!batchForm.id.trim()) return;
+    const session = sessions.find((item) => item.id === batchForm.sessionId) || sessions[0];
 
     const nextBatches = [
       ...batches,
       {
         ...batchForm,
+        sessionId: session.id,
+        sessionName: session.name,
+        shift: session.name,
+        days: SCHOOL_DAYS,
+        time: session.time,
         capacity: Number(batchForm.capacity),
         enrolled: 0,
       },
@@ -1018,9 +1145,10 @@ export default function AdminDashboard({
     setBatchForm({
       id: "",
       course: "Basic Computer",
-      room: "Computer Lab 1",
-      days: "Mon, Wed, Fri",
-      time: "04:30 PM - 06:30 PM",
+      room: ACADEMY_LAB_NAME,
+      sessionId: "boys-1",
+      days: SCHOOL_DAYS,
+      time: DEFAULT_SESSION_TIME,
       capacity: "20",
     });
     setModal(null);
@@ -1730,6 +1858,7 @@ export default function AdminDashboard({
                         <span className="rounded-xl bg-[#082B59]/5 px-3 py-2 text-lg">▤</span>
                       </div>
                       <div className="mt-5 space-y-3 text-sm">
+                      <div className="flex justify-between gap-3"><span className="text-slate-400">Session</span><b className="text-right">{batch.sessionName}</b></div>
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Room / Lab</span><b>{batch.room}</b></div>
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Days</span><b className="text-right">{batch.days}</b></div>
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Time</span><b className="text-right">{batch.time}</b></div>
@@ -2522,7 +2651,7 @@ export default function AdminDashboard({
               </select>
             </Field>
             <Field label="Room / Lab">
-              <input className={inputClass} value={batchForm.room} onChange={(e) => setBatchForm((v) => ({ ...v, room: e.target.value }))} />
+              <input className={inputClass} value={ACADEMY_LAB_NAME} readOnly aria-label="Academy computer lab" />
             </Field>
             <Field label="Class days">
               <input className={inputClass} value={batchForm.days} onChange={(e) => setBatchForm((v) => ({ ...v, days: e.target.value }))} />

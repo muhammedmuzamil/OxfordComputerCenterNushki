@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
-import { loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
+import { ACADEMY_LAB_NAME, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
 const FALLBACK_COURSES = [
@@ -11,10 +11,10 @@ const FALLBACK_COURSES = [
 ];
 
 const FALLBACK_BATCHES = [
-  { id: "BC-01", course: "Basic Computer", room: "Computer Lab 1", days: "Mon, Wed, Fri", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 25, enrolled: 0 },
-  { id: "GD-01", course: "Graphic Designing", room: "Design Lab", days: "Mon, Tue, Thu", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
-  { id: "VE-01", course: "Video Editing", room: "Media Lab", days: "Tue, Thu, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
-  { id: "WD-01", course: "Web Development", room: "Computer Lab 2", days: "Mon, Wed, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
+  { id: "BC-01", course: "Basic Computer", room: ACADEMY_LAB_NAME, days: "Mon, Wed, Fri", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 25, enrolled: 0 },
+  { id: "GD-01", course: "Graphic Designing", room: ACADEMY_LAB_NAME, days: "Mon, Tue, Thu", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
+  { id: "VE-01", course: "Video Editing", room: ACADEMY_LAB_NAME, days: "Tue, Thu, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
+  { id: "WD-01", course: "Web Development", room: ACADEMY_LAB_NAME, days: "Mon, Wed, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
 ];
 
 const TABS = [

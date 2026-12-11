@@ -1,6 +1,5 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { createAdmissionRequest } from "../lib/admissionsStore";
 
 /* =========================================================
    OXFORD COMPUTER CENTER & OXFORD ACADEMY — NUSHKI
@@ -75,7 +74,7 @@ const COURSES = [
     category: "Basic Computer",
     short: "Build a strong foundation in computer operation and digital productivity.",
     duration: "3 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner",
     icon: "💻",
@@ -98,7 +97,7 @@ const COURSES = [
     category: "Designing",
     short: "Learn to create professional graphics, posters, social media designs, and branding.",
     duration: "3 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "🎨",
@@ -122,7 +121,7 @@ const COURSES = [
     category: "Video Editing",
     short: "Understand video editing, storytelling, transitions, and professional content creation.",
     duration: "3 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "🎬",
@@ -145,7 +144,7 @@ const COURSES = [
     category: "Web Development",
     short: "Learn how modern websites are designed, developed, and brought online.",
     duration: "6 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Advanced",
     icon: "🌐",
@@ -164,22 +163,22 @@ const COURSES = [
   },
   {
     id: 5,
-    title: "MS Office & Digital Productivity",
+    title: "MS Office",
     category: "Basic Computer",
     short: "Build confident day-to-day office skills through guided document, spreadsheet, and presentation projects.",
     duration: "2 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner",
     icon: "MS",
     color: "blue",
     modules: [
-      "MS Word documents, page setup and professional formatting",
-      "Tables, lists, headers, footers and print preparation",
-      "MS Excel worksheets, formulas and common functions",
-      "Sorting, filtering, charts and practical data entry",
-      "MS PowerPoint layouts, themes and presentation structure",
-      "Images, charts and speaker-ready slide design",
+      "MS Word: documents, page setup and professional formatting",
+      "MS Word: tables, lists, headers, footers and print preparation",
+      "MS Excel: worksheets, formulas and common functions",
+      "MS Excel: sorting, filtering, charts and practical data entry",
+      "MS PowerPoint: layouts, themes and presentation structure",
+      "MS PowerPoint: images, charts and speaker-ready slide design",
       "File organization, PDF export and sharing",
       "Hands-on office assignments and review",
     ],
@@ -190,7 +189,7 @@ const COURSES = [
     category: "Basic Computer",
     short: "Practice Urdu keyboarding and create well-structured bilingual pages for print and digital use.",
     duration: "6 Weeks",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner",
     icon: "IN",
@@ -211,7 +210,7 @@ const COURSES = [
     category: "Designing",
     short: "Create a cohesive visual identity and platform-ready promotional designs through practical briefs.",
     duration: "2 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "ID",
@@ -232,7 +231,7 @@ const COURSES = [
     category: "Video Editing",
     short: "Edit concise videos with clean pacing, readable titles, balanced audio, and platform-ready exports.",
     duration: "2 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "SF",
@@ -254,7 +253,7 @@ const COURSES = [
     category: "Web Development",
     short: "Move from web fundamentals to reusable React interfaces and responsive, project-based frontend work.",
     duration: "3 Months",
-    schedule: "Evening",
+    schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Intermediate",
     icon: "RE",
@@ -279,6 +278,18 @@ const CATEGORIES = [
   "Video Editing",
   "Web Development",
 ];
+
+function getCourseColumnCount() {
+  if (typeof window === "undefined") return 1;
+  if (typeof window.matchMedia === "function") {
+    if (window.matchMedia("(min-width: 1280px)").matches) return 4;
+    if (window.matchMedia("(min-width: 640px)").matches) return 2;
+    return 1;
+  }
+  if (window.innerWidth >= 1280) return 4;
+  if (window.innerWidth >= 640) return 2;
+  return 1;
+}
 
 /* ---------------- ICON COMPONENT ---------------- */
 
@@ -430,12 +441,35 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
     batch: "",
     notes: "",
   });
+  const [availableSessions, setAvailableSessions] = useState([]);
 
   const [submittedRequest, setSubmittedRequest] = useState(null);
   const [submissionError, setSubmissionError] = useState("");
   const [persistenceWarning, setPersistenceWarning] = useState(false);
   const [backendNotice, setBackendNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    import("../lib/admissionsStore").then(({ loadAdminData, ensureAdminDataReady }) => {
+      const applySessions = () => {
+        if (!active) return;
+        const nextSessions = loadAdminData().sessions || [];
+        setAvailableSessions(nextSessions);
+        setForm((current) => ({
+          ...current,
+          batch: nextSessions.some((session) => session.id === current.batch)
+            ? current.batch
+            : nextSessions[0]?.id || "",
+        }));
+      };
+      applySessions();
+      void ensureAdminDataReady().then(applySessions);
+    }).catch(() => {
+      if (active) setSubmissionError("Session options could not be loaded. Please refresh and try again.");
+    });
+    return () => { active = false; };
+  }, []);
 
   const update = (e) => {
     setForm((old) => ({ ...old, [e.target.name]: e.target.value }));
@@ -448,7 +482,9 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
     setBackendNotice("");
     setSubmitting(true);
     try {
+      const { createAdmissionRequest } = await import("../lib/admissionsStore");
       const course = form.course.replace(/\s+Course$/i, "").trim();
+      const selectedSession = availableSessions.find((session) => session.id === form.batch);
       const result = createAdmissionRequest({
         name: form.studentName.trim(),
         father: form.guardianName.trim(),
@@ -458,8 +494,9 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         qualification: form.qualification.trim(),
         course,
         courseTitle: form.course,
+        sessionId: selectedSession?.id || form.batch,
         batch: form.batch,
-        preferredBatch: form.batch,
+        preferredBatch: selectedSession?.name || form.batch,
         notes: form.notes.trim(),
       });
       setSubmittedRequest(result.request);
@@ -610,7 +647,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
       </div>
 
       <label className="block text-sm font-semibold text-slate-700">
-        Preferred Batch *
+        Preferred Session *
         <select
           required
           name="batch"
@@ -618,7 +655,12 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
           onChange={update}
           className={fieldClass}
         >
-          <option value="Evening">Evening</option>
+          <option value="">Choose a session</option>
+          {availableSessions.map((session) => (
+            <option key={session.id} value={session.id}>
+              {session.name} · {session.time}
+            </option>
+          ))}
         </select>
       </label>
 
@@ -793,6 +835,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [expandedCourseIds, setExpandedCourseIds] = useState(() => new Set());
+  const [courseColumnCount, setCourseColumnCount] = useState(getCourseColumnCount);
   const [hideApplyShortcut, setHideApplyShortcut] = useState(false);
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState("");
@@ -810,6 +853,15 @@ export default function Home() {
     handleScroll();
 
     return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const updateColumnCount = () => {
+      const nextCount = getCourseColumnCount();
+      setCourseColumnCount((currentCount) => currentCount === nextCount ? currentCount : nextCount);
+    };
+    window.addEventListener("resize", updateColumnCount, { passive: true });
+    return () => window.removeEventListener("resize", updateColumnCount);
   }, []);
 
   useEffect(() => {
@@ -867,6 +919,14 @@ export default function Home() {
       return matchesCategory && matchesSearch;
     });
   }, [activeCategory, search]);
+
+  const courseColumns = useMemo(() => {
+    const columns = Array.from({ length: courseColumnCount }, () => []);
+    filteredCourses.forEach((course, index) => {
+      columns[index % courseColumnCount].push(course);
+    });
+    return columns;
+  }, [courseColumnCount, filteredCourses]);
 
   const selectCategory = (nextCategory) => {
     setExpandedCourseIds(new Set());
@@ -1492,20 +1552,29 @@ export default function Home() {
           </div>
 
           {/* Course grid */}
-          <div className="mt-8 grid min-w-0 items-start gap-5 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4" aria-live="polite" aria-label={`${filteredCourses.length} matching courses`}>
-            {filteredCourses.map((course) => (
-              <div className="ox-reveal min-w-0 self-start" key={course.id}>
-                <CourseCard
-                  course={course}
-                  onEnroll={openEnrollment}
-                  expanded={expandedCourseIds.has(course.id)}
-                  onToggleExpanded={(courseId) => setExpandedCourseIds((current) => {
-                    const next = new Set(current);
-                    if (next.has(courseId)) next.delete(courseId);
-                    else next.add(courseId);
-                    return next;
-                  })}
-                />
+          <div
+            className="mt-8 grid min-w-0 items-start gap-5 lg:gap-6"
+            style={{ gridTemplateColumns: `repeat(${courseColumnCount}, minmax(0, 1fr))` }}
+            aria-live="polite"
+            aria-label={`${filteredCourses.length} matching courses`}
+          >
+            {courseColumns.map((column, columnIndex) => (
+              <div className="flex min-w-0 flex-col gap-5 lg:gap-6" key={`course-column-${columnIndex}`}>
+                {column.map((course) => (
+                  <div className="ox-reveal min-w-0" key={course.id}>
+                    <CourseCard
+                      course={course}
+                      onEnroll={openEnrollment}
+                      expanded={expandedCourseIds.has(course.id)}
+                      onToggleExpanded={(courseId) => setExpandedCourseIds((current) => {
+                        const next = new Set(current);
+                        if (next.has(courseId)) next.delete(courseId);
+                        else next.add(courseId);
+                        return next;
+                      })}
+                    />
+                  </div>
+                ))}
               </div>
             ))}
           </div>
@@ -1734,8 +1803,8 @@ export default function Home() {
               },
               {
                 icon: "calendar",
-                title: "Evening Batch Schedule",
-                text: "Evening batch schedule, subject to availability.",
+                title: "Weekday Session Schedule",
+                text: "Three weekday sessions, subject to availability.",
               },
               {
                 icon: "users",
@@ -1863,7 +1932,7 @@ export default function Home() {
               <div className="mt-6 flex flex-col gap-4">
                 {[
                   ["Home", "#home"],
-                  ["Computer Labs", "#labs"],
+                  ["Oxford Computer Lab", "#labs"],
                   ["Courses", "#courses"],
                   ["Admissions", "#admissions"],
                   ["Contact Us", "#contact"],

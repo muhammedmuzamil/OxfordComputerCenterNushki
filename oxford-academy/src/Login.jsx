@@ -18,6 +18,21 @@ const ROLE_LABELS = {
   learner: 'Student',
 };
 
+function preloadRoleDashboard(role) {
+  if (role === 'admin') return import('./pages/AdminDashboard');
+  if (role === 'teacher') return import('./pages/TeacherDashboard');
+  if (role === 'student') return import('./pages/StudentDashboard');
+  return Promise.resolve();
+}
+
+function clearLoadedProfile(setProfileState) {
+  setProfileState((current) => (
+    current.userId === null && current.profile === null && current.error === ''
+      ? current
+      : { userId: null, profile: null, error: '' }
+  ));
+}
+
 function GoogleIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -56,6 +71,23 @@ export default function Login({ initialMode = 'login' }) {
   const [profileState, setProfileState] = useState({ userId: null, profile: null, error: '' });
   const [profileRetry, setProfileRetry] = useState(0);
 
+  function updateAuthenticatedUser(nextUser) {
+    setUser((currentUser) => {
+      if (currentUser === nextUser) return currentUser;
+      if (!currentUser || !nextUser || currentUser.id !== nextUser.id || currentUser.email !== nextUser.email) {
+        return nextUser;
+      }
+      const authMetadataMatches = currentUser.email_confirmed_at === nextUser.email_confirmed_at
+        && currentUser.confirmed_at === nextUser.confirmed_at
+        && JSON.stringify(currentUser.user_metadata || {}) === JSON.stringify(nextUser.user_metadata || {})
+        && JSON.stringify(currentUser.app_metadata || {}) === JSON.stringify(nextUser.app_metadata || {})
+        && JSON.stringify(currentUser.identities || []) === JSON.stringify(nextUser.identities || []);
+      return authMetadataMatches
+        ? currentUser
+        : nextUser;
+    });
+  }
+
   const isSignup = mode === 'signup';
   const isBusy = busy !== '';
 
@@ -67,7 +99,7 @@ export default function Login({ initialMode = 'login' }) {
       .getSession()
       .then(({ data }) => {
         if (!active) return;
-        setUser(data?.session?.user ?? null);
+        updateAuthenticatedUser(data?.session?.user ?? null);
         setAuthReady(true);
       })
       .catch(() => {
@@ -77,8 +109,8 @@ export default function Login({ initialMode = 'login' }) {
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setUser(session?.user ?? null);
-      if (!session?.user) setProfileState({ userId: null, profile: null, error: '' });
+      updateAuthenticatedUser(session?.user ?? null);
+      if (!session?.user) clearLoadedProfile(setProfileState);
       setAuthReady(true);
     });
 
@@ -202,7 +234,7 @@ export default function Login({ initialMode = 'login' }) {
 
         if (data?.session) {
           // Email confirmation is off: the user is signed in and the profile loads automatically.
-          setUser(data.session.user);
+          updateAuthenticatedUser(data.session.user);
           setPassword('');
         } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
           setError('An account with this email already exists. Switch to Login instead.');
@@ -221,7 +253,7 @@ export default function Login({ initialMode = 'login' }) {
         if (signInError) throw signInError;
 
         if (data?.session) {
-          setUser(data.session.user);
+          updateAuthenticatedUser(data.session.user);
           setPassword('');
         }
       }
@@ -272,8 +304,8 @@ export default function Login({ initialMode = 'login' }) {
     try {
       const { error: signOutError } = await supabase.auth.signOut();
       if (signOutError) throw signOutError;
-      setUser(null);
-      setProfileState({ userId: null, profile: null, error: '' });
+      updateAuthenticatedUser(null);
+      clearLoadedProfile(setProfileState);
       setPassword('');
       if (['/teacher', '/faculty', '/student'].includes(window.location.pathname.replace(/\/+$/, '') || '/')) {
         window.location.assign('/');
@@ -307,6 +339,10 @@ export default function Login({ initialMode = 'login' }) {
   const hasKnownRole = Object.prototype.hasOwnProperty.call(ROLE_LABELS, roleKey);
   const roleLabel = hasKnownRole ? ROLE_LABELS[roleKey] : profile?.role || 'No role assigned';
   const isCurrentUserProfile = Boolean(userId && (matchingProfile || (!profile && resolvedProfile?.id === userId)));
+
+  useEffect(() => {
+    void preloadRoleDashboard(roleKey).catch(() => {});
+  }, [roleKey]);
 
   if (authReady && user && !profileLoading && resolvedProfile && isCurrentUserProfile && isAdministrator) {
     return (
@@ -432,7 +468,7 @@ export default function Login({ initialMode = 'login' }) {
                     type="button"
                     className="oa-btn oa-btn-primary"
                     onClick={() => {
-                      setProfileState({ userId: null, profile: null, error: '' });
+                      clearLoadedProfile(setProfileState);
                       setProfileRetry((attempt) => attempt + 1);
                     }}
                     disabled={isBusy}

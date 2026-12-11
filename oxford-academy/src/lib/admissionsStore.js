@@ -1,36 +1,174 @@
-import { supabase, supabaseConfigured } from "./supabaseClient";
-
 const STORAGE_KEY = "oxford-academy:admin-data:v1";
 const CHANGE_EVENT = "oxford-academy:admin-data-changed";
-const COLLECTIONS = ["admissions", "students", "courses", "batches", "teachers", "notices", "assignments"];
+const COLLECTIONS = ["admissions", "students", "courses", "batches", "sessions", "teachers", "notices", "assignments"];
 const OBJECTS = ["attendanceRecords", "syllabusProgress", "studentEvaluations"];
-const EVENING_TIME = "04:30 PM - 06:30 PM";
+export const ACADEMY_LAB_NAME = "Oxford Computer Lab";
+const SCHOOL_DAYS = "Monday to Friday";
+const COURSE_FEE = 1000;
+export const DEFAULT_ACADEMY_SESSIONS = [
+  { id: "boys-1", name: "1 Boys Session", audience: "Boys", days: SCHOOL_DAYS, startTime: "09:00", endTime: "11:00" },
+  { id: "females-1", name: "1 Females Session", audience: "Females", days: SCHOOL_DAYS, startTime: "12:00", endTime: "14:00" },
+  { id: "females-2", name: "2 Females Session", audience: "Females", days: SCHOOL_DAYS, startTime: "16:30", endTime: "18:30" },
+];
+const DEFAULT_MS_OFFICE_COURSE = {
+  id: "C-05", name: "MS Office", duration: "2 Months", fee: COURSE_FEE,
+  seats: 20, enrolled: 0, available: true,
+};
 const EMPTY_DATA = {
-  admissions: [], students: [], courses: [], batches: [], teachers: [], notices: [], assignments: [],
+  admissions: [], students: [], courses: [], batches: [], sessions: [], teachers: [], notices: [], assignments: [],
   attendanceRecords: {}, syllabusProgress: {}, studentEvaluations: {}, _storedFields: [], _deletedStudentIds: [],
 };
 
 let volatileData = { ...EMPTY_DATA };
-let remoteAvailable = Boolean(supabaseConfigured);
+let remoteAvailable = null;
 let hydrationPromise;
 let writeQueue = Promise.resolve();
+let supabaseModulePromise;
+
+function getSupabaseModule() {
+  if (!supabaseModulePromise) supabaseModulePromise = import("./supabaseClient");
+  return supabaseModulePromise;
+}
+
+function normalizeTime(value, fallback) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || "")) ? value : fallback;
+}
+
+function formatClock(value) {
+  const [rawHour, minute] = String(value || "").split(":").map(Number);
+  if (!Number.isFinite(rawHour) || !Number.isFinite(minute)) return "Time pending";
+  const hour = rawHour % 12 || 12;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${rawHour >= 12 ? "PM" : "AM"}`;
+}
+
+export function formatSessionTime(session) {
+  if (!session) return "Time pending";
+  return `${formatClock(session.startTime)} - ${formatClock(session.endTime)}`;
+}
 
 function normalizeData(value) {
   const source = value && typeof value === "object" ? value : {};
   const deletedStudentIds = new Set(
     Array.isArray(source._deletedStudentIds) ? source._deletedStudentIds.map(String) : []
   );
-  const batches = (Array.isArray(source.batches) ? source.batches : []).map((batch) => ({
-    ...batch,
-    shift: "Evening",
-    time: EVENING_TIME,
-  }));
-  const knownBatchIds = new Set(batches.map((batch) => String(batch.id || "")).filter(Boolean));
-  const normalizeBatchValue = (value) => {
-    const text = String(value || "").trim();
-    if (text && (knownBatchIds.has(text) || /^[a-z0-9]+(?:-[a-z0-9]+)+$/i.test(text))) return text;
-    return "Evening";
+  const savedSessions = Array.isArray(source.sessions) ? source.sessions : [];
+  const sessions = DEFAULT_ACADEMY_SESSIONS.map((defaults) => {
+    const saved = savedSessions.find((session) => session?.id === defaults.id) || {};
+    const session = {
+      ...saved,
+      ...defaults,
+      startTime: normalizeTime(saved.startTime, defaults.startTime),
+      endTime: normalizeTime(saved.endTime, defaults.endTime),
+    };
+    return { ...session, time: formatSessionTime(session) };
+  });
+  const sessionById = new Map(sessions.map((session) => [session.id, session]));
+  const batches = (Array.isArray(source.batches) ? source.batches : []).map((batch, index) => {
+    const session = sessionById.get(batch.sessionId) || sessions[index % sessions.length];
+    return {
+      ...batch,
+      id: String(batch.id || "BATCH"),
+      course: String(batch.course || "Course pending"),
+      room: ACADEMY_LAB_NAME,
+      sessionId: session.id,
+      shift: session.name,
+      sessionName: session.name,
+      days: SCHOOL_DAYS,
+      time: session.time,
+      capacity: Number(batch.capacity || 0),
+      enrolled: Number(batch.enrolled || 0),
+    };
+  });
+  const sessionForValue = (value, index = 0) => {
+    const text = String(value || "").trim().toLowerCase();
+    const direct = sessions.find((session) => session.id.toLowerCase() === text || session.name.toLowerCase() === text);
+    if (direct) return direct;
+    const batch = batches.find((item) => String(item.id) === String(value || ""));
+    if (batch) return sessionById.get(batch.sessionId) || sessions[index % sessions.length];
+    if (text.includes("female") || text.includes("girl")) return sessions[1];
+    return sessions[index % sessions.length];
   };
+  const admissions = (Array.isArray(source.admissions) ? source.admissions : []).map((admission, index) => {
+    const session = sessionForValue(admission.sessionId || admission.preferredSession || admission.batch || admission.preferredBatch, index);
+    const legacyCourseName = String(admission.course || "").trim() === "MS Office & Digital Productivity" ? "MS Office" : admission.course;
+    return {
+      ...admission,
+      id: String(admission.id ?? "ADM-PENDING"),
+      name: String(admission.name || "Unnamed applicant"),
+      father: String(admission.father || admission.guardianName || ""),
+      phone: String(admission.phone || ""),
+      course: String(legacyCourseName || "Course pending"),
+      qualification: String(admission.qualification || ""),
+      status: String(admission.status || "New"),
+      sessionId: session.id,
+      batch: session.name,
+      preferredBatch: session.name,
+    };
+  });
+  const students = (Array.isArray(source.students) ? source.students : []).map((student, index) => {
+    const actualBatch = student.batchId || student.batch;
+    const batch = batches.find((item) => String(item.id) === String(actualBatch || ""));
+    const session = sessionForValue(student.sessionId || batch?.sessionId || student.preferredBatch || actualBatch, index);
+    const sessionValue = sessions.some((item) => item.id === actualBatch || item.name === actualBatch);
+    return {
+      ...student,
+      id: String(student.id || student.studentId || "OXF-PENDING"),
+      name: String(student.name || "Unnamed student"),
+      father: String(student.father || student.guardianName || ""),
+      phone: String(student.phone || ""),
+      course: String(student.course || "").trim() === "MS Office & Digital Productivity"
+        ? "MS Office"
+        : String(student.course || "Course pending"),
+      batch: student.batchId
+        ? String(student.batchId)
+        : batch?.id || (sessionValue || String(actualBatch || "").toLowerCase() === "evening" ? session.name : String(actualBatch || session.name)),
+      qualification: String(student.qualification || ""),
+      dob: String(student.dob || ""),
+      feeStatus: student.feeStatus === "Paid" ? "Paid" : "Due",
+      history: (Array.isArray(student.history) ? student.history : []).map((payment) => ({
+        ...payment,
+        id: String(payment.id || "Payment"),
+        date: String(payment.date || ""),
+        amount: Number(payment.amount || COURSE_FEE),
+      })),
+      sessionId: session.id,
+      preferredBatch: session.name,
+    };
+  }).filter((student) => !deletedStudentIds.has(String(student.id ?? student.studentId)));
+  const courseRecords = (Array.isArray(source.courses) ? source.courses : []).map((course) => ({
+    ...course,
+    name: String(course.name || "").trim() === "MS Office & Digital Productivity" ? "MS Office" : course.name,
+    fee: COURSE_FEE,
+  }));
+  if (courseRecords.length && !courseRecords.some((course) => String(course.name || "").trim().toLowerCase() === "ms office")) {
+    const courseId = courseRecords.some((course) => String(course.id) === DEFAULT_MS_OFFICE_COURSE.id)
+      ? "MSO-01"
+      : DEFAULT_MS_OFFICE_COURSE.id;
+    courseRecords.push({ ...DEFAULT_MS_OFFICE_COURSE, id: courseId });
+  }
+  const teachers = (Array.isArray(source.teachers) ? source.teachers : []).map((teacher) => {
+    const assignedBatch = Array.isArray(teacher.batch) ? teacher.batch.map((id) => String(id).trim()).join(", ") : String(teacher.batch || "");
+    const assignedBatchIds = assignedBatch.split(",").map((id) => id.trim()).filter(Boolean);
+    const assignedTimes = [...new Set(batches
+      .filter((batch) => assignedBatchIds.includes(String(batch.id)))
+      .map((batch) => batch.time))];
+    return {
+      ...teacher,
+      id: String(teacher.id || "TEACHER"),
+      name: String(teacher.name || "Faculty member"),
+      phone: String(teacher.phone || ""),
+      role: String(teacher.role || "Instructor"),
+      courses: Array.isArray(teacher.courses)
+        ? teacher.courses.map((course) => String(course || "")).filter(Boolean)
+        : [String(teacher.course || "")].filter(Boolean),
+      batch: assignedBatch,
+      days: SCHOOL_DAYS,
+      time: assignedTimes.length ? assignedTimes.join(" · ") : sessions[0].time,
+      qualification: String(teacher.qualification || ""),
+      status: String(teacher.status || "Active"),
+      reviewNotes: String(teacher.reviewNotes || ""),
+    };
+  });
   const attendanceRecords = Object.fromEntries(
     Object.entries(source.attendanceRecords && typeof source.attendanceRecords === "object" ? source.attendanceRecords : {})
       .flatMap(([groupId, records]) => {
@@ -46,24 +184,21 @@ function normalizeData(value) {
   );
   return {
     ...Object.fromEntries(COLLECTIONS.map((key) => [key, Array.isArray(source[key]) ? source[key] : []])),
-    admissions: (Array.isArray(source.admissions) ? source.admissions : []).map((admission) => ({
-      ...admission,
-      batch: normalizeBatchValue(admission.batch || admission.preferredBatch),
-      preferredBatch: "Evening",
-    })),
-    students: (Array.isArray(source.students) ? source.students : []).map((student) => ({
-      ...student,
-      batch: student.batchId ? String(student.batchId) : normalizeBatchValue(student.batch),
-      preferredBatch: "Evening",
-    })).filter((student) => !deletedStudentIds.has(String(student.id ?? student.studentId))),
+    admissions,
+    students,
     batches,
-    teachers: (Array.isArray(source.teachers) ? source.teachers : []).map((teacher) => ({
-      ...teacher,
-      time: EVENING_TIME,
-    })),
-    courses: (Array.isArray(source.courses) ? source.courses : []).map((course) => ({
+    sessions,
+    teachers,
+    courses: courseRecords.map((course) => ({
       ...course,
-      ...(course.schedule ? { schedule: "Evening" } : {}),
+      id: String(course.id || "COURSE"),
+      name: String(course.name || "Course"),
+      duration: String(course.duration || ""),
+      fee: COURSE_FEE,
+      seats: Number(course.seats || 0),
+      enrolled: Number(course.enrolled || 0),
+      available: course.available !== false,
+      ...(course.schedule ? { schedule: SCHOOL_DAYS } : {}),
     })),
     attendanceRecords,
     ...Object.fromEntries(OBJECTS.filter((key) => key !== "attendanceRecords" && key !== "studentEvaluations").map((key) => [key, source[key] && typeof source[key] === "object" ? source[key] : {}])),
@@ -77,7 +212,17 @@ function readLocal() {
   if (typeof window === "undefined") return volatileData;
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
-    if (value) volatileData = normalizeData(JSON.parse(value));
+    if (value) {
+      const parsed = JSON.parse(value);
+      volatileData = normalizeData(parsed);
+      const needsScheduleMigration = JSON.stringify(parsed?.sessions || []) !== JSON.stringify(volatileData.sessions)
+        || JSON.stringify(parsed?.batches || []) !== JSON.stringify(volatileData.batches)
+        || JSON.stringify(parsed?.courses || []) !== JSON.stringify(volatileData.courses)
+        || JSON.stringify(parsed?.admissions || []) !== JSON.stringify(volatileData.admissions)
+        || JSON.stringify(parsed?.students || []) !== JSON.stringify(volatileData.students)
+        || JSON.stringify(parsed?.teachers || []) !== JSON.stringify(volatileData.teachers);
+      if (needsScheduleMigration) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(volatileData));
+    }
   } catch { /* Keep volatile state when storage is unavailable or corrupt. */ }
   return volatileData;
 }
@@ -117,8 +262,14 @@ function remoteRows(field, value) {
 }
 
 function queueRemotePatch(patch) {
-  if (!remoteAvailable || !supabaseConfigured) return;
+  if (remoteAvailable === false) return;
   writeQueue = writeQueue.then(async () => {
+    const { supabase, supabaseConfigured } = await getSupabaseModule();
+    if (!supabaseConfigured || remoteAvailable === false) {
+      remoteAvailable = false;
+      return;
+    }
+    remoteAvailable = true;
     for (const [field, value] of Object.entries(patch)) {
       if (!COLLECTIONS.includes(field) && !OBJECTS.includes(field)) continue;
       const rows = remoteRows(field, value).map((row) => ({ ...row, updated_at: new Date().toISOString() }));
@@ -166,7 +317,7 @@ function saveLocal(next) {
 }
 
 export function loadAdminData() {
-  return readLocal();
+  return normalizeData(readLocal());
 }
 
 export function hasStoredAdminDataField(field) {
@@ -191,8 +342,14 @@ export function saveAdminData(patch) {
 }
 
 async function hydrateFromRemote() {
-  if (!remoteAvailable || !supabaseConfigured) return;
+  if (remoteAvailable === false) return;
   try {
+    const { supabase, supabaseConfigured } = await getSupabaseModule();
+    if (!supabaseConfigured || remoteAvailable === false) {
+      remoteAvailable = false;
+      return;
+    }
+    remoteAvailable = true;
     const { data, error } = await supabase.from("academy_records").select("record_type,record_id,payload");
     if (error) throw error;
     if (!data?.length) return;
@@ -273,6 +430,7 @@ async function hydrateFromRemote() {
       students: normalized.students,
       courses: normalized.courses,
       batches: normalized.batches,
+      sessions: normalized.sessions,
       teachers: normalized.teachers,
     });
   } catch {
@@ -396,15 +554,25 @@ export function createAdmissionRequest(details) {
   const current = readLocal();
   const result = saveLocal({ ...current, admissions: [request, ...current.admissions], _storedFields: [...new Set([...current._storedFields, "admissions"])] });
   let syncPromise = Promise.resolve({ configured: false, synced: false });
-  if (remoteAvailable && supabaseConfigured) {
-    syncPromise = supabase.from("academy_records").insert({
-      record_type: "admission", record_id: String(request.id), payload: request, updated_at: new Date().toISOString(),
-    }).then(({ error }) => {
-      if (error) remoteAvailable = false;
-      return { configured: true, synced: !error };
+  if (remoteAvailable !== false) {
+    syncPromise = getSupabaseModule().then(({ supabase, supabaseConfigured }) => {
+      if (!supabaseConfigured || remoteAvailable === false) {
+        remoteAvailable = false;
+        return { configured: false, synced: false };
+      }
+      remoteAvailable = true;
+      return supabase.from("academy_records").insert({
+        record_type: "admission", record_id: String(request.id), payload: request, updated_at: new Date().toISOString(),
+      }).then(({ error }) => {
+        if (error) remoteAvailable = false;
+        return { configured: true, synced: !error };
+      }).catch(() => {
+        remoteAvailable = false;
+        return { configured: true, synced: false };
+      });
     }).catch(() => {
       remoteAvailable = false;
-      return { configured: true, synced: false };
+      return { configured: false, synced: false };
     });
   }
   return { request, persisted: result.persisted, syncPromise };
@@ -418,18 +586,21 @@ export function subscribeAdminData(onChange) {
   window.addEventListener("storage", onStorage);
   void ensureHydrated();
   let channel;
-  if (supabaseConfigured && remoteAvailable) {
-    try {
-      channel = supabase.channel("oxford-academy-record-sync")
-        .on("postgres_changes", { event: "*", schema: "public", table: "academy_records" }, () => { void hydrateFromRemote(); })
-        .subscribe((status) => {
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") remoteAvailable = false;
-        });
-    } catch { remoteAvailable = false; }
-  }
+  let realtimeClient;
+  let active = true;
+  void getSupabaseModule().then(({ supabase, supabaseConfigured }) => {
+    if (!active || !supabaseConfigured || remoteAvailable === false) return;
+    realtimeClient = supabase;
+    channel = supabase.channel("oxford-academy-record-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "academy_records" }, () => { void hydrateFromRemote(); })
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") remoteAvailable = false;
+      });
+  }).catch(() => { remoteAvailable = false; });
   return () => {
+    active = false;
     window.removeEventListener(CHANGE_EVENT, notifyChange);
     window.removeEventListener("storage", onStorage);
-    if (channel) void supabase.removeChannel(channel).catch(() => {});
+    if (channel && realtimeClient) void realtimeClient.removeChannel(channel).catch(() => {});
   };
 }

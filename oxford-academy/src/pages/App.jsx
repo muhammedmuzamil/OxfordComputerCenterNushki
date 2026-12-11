@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { supabase } from "../lib/supabaseClient";
 import { OAUTH_DASHBOARD_HANDOFF_KEY, resolveAccountRole } from "../lib/accountRoles";
 import DashboardErrorBoundary from "../components/DashboardErrorBoundary";
 
@@ -43,7 +42,11 @@ function PublicLanding() {
   useEffect(() => {
     let active = true;
     let requestId = 0;
+    let supabaseClient = null;
+    let authSubscription = null;
     let oauthHandoffPending = hasOAuthDashboardHandoff() || hasOAuthCallback();
+
+    if (!oauthHandoffPending) return () => { active = false; };
 
     async function resolveOAuthDashboard(session) {
       const currentRequest = ++requestId;
@@ -63,7 +66,7 @@ function PublicLanding() {
         if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
         if (!active || currentRequest !== requestId) return;
         try {
-          const { data, error } = await supabase
+          const { data, error } = await supabaseClient
             .from("profiles")
             .select("id, role")
             .eq("id", userId)
@@ -83,38 +86,44 @@ function PublicLanding() {
       setLandingState(role === "admin" ? "admin" : "login");
     }
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      // Defer profile I/O until Supabase finishes its auth event callback.
-      if (event === "SIGNED_OUT") {
-        oauthHandoffPending = false;
-        clearOAuthDashboardHandoff();
-        setLandingState("home");
-        return;
-      }
-      if (session?.user) queueMicrotask(() => resolveOAuthDashboard(session));
-    });
-
-    supabase.auth.getSession()
-      .then(({ data }) => {
+    async function initializeOAuthHandoff() {
+      try {
+        const { supabase } = await import("../lib/supabaseClient");
+        if (!active) return;
+        supabaseClient = supabase;
+        const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+          // Defer profile I/O until Supabase finishes its auth event callback.
+          if (event === "SIGNED_OUT") {
+            oauthHandoffPending = false;
+            clearOAuthDashboardHandoff();
+            setLandingState("home");
+            return;
+          }
+          if (session?.user) queueMicrotask(() => resolveOAuthDashboard(session));
+        });
+        authSubscription = authListener?.subscription || null;
+        const { data } = await supabase.auth.getSession();
         if (data?.session?.user) {
-          resolveOAuthDashboard(data.session);
+          await resolveOAuthDashboard(data.session);
         } else {
           oauthHandoffPending = false;
           clearOAuthDashboardHandoff();
           if (active) setLandingState("home");
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) {
           oauthHandoffPending = false;
           clearOAuthDashboardHandoff();
-          setLandingState("home");
+          setLandingState("login");
         }
-      });
+      }
+    }
+
+    void initializeOAuthHandoff();
 
     return () => {
       active = false;
-      authListener?.subscription?.unsubscribe();
+      authSubscription?.unsubscribe();
     };
   }, []);
 
@@ -123,6 +132,7 @@ function PublicLanding() {
     setIsSigningOut(true);
     setSignOutError("");
     try {
+      const { supabase } = await import("../lib/supabaseClient");
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       clearOAuthDashboardHandoff();
