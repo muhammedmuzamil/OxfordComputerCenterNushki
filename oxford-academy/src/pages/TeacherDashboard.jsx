@@ -3,18 +3,21 @@ import academyLogo from "../assets/oxford-logo.png";
 import { ACADEMY_LAB_NAME, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
+const SCHOOL_DAYS = "Monday to Friday";
 const FALLBACK_COURSES = [
   { id: "C-01", name: "Basic Computer", duration: "3 Months", fee: COURSE_FEE },
   { id: "C-02", name: "Graphic Designing", duration: "4 Months", fee: COURSE_FEE },
   { id: "C-03", name: "Video Editing", duration: "3 Months", fee: COURSE_FEE },
   { id: "C-04", name: "Web Development", duration: "6 Months", fee: COURSE_FEE },
+  { id: "C-05", name: "MS Office", duration: "2 Months", fee: COURSE_FEE },
 ];
 
 const FALLBACK_BATCHES = [
-  { id: "BC-01", course: "Basic Computer", room: ACADEMY_LAB_NAME, days: "Mon, Wed, Fri", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 25, enrolled: 0 },
-  { id: "GD-01", course: "Graphic Designing", room: ACADEMY_LAB_NAME, days: "Mon, Tue, Thu", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
-  { id: "VE-01", course: "Video Editing", room: ACADEMY_LAB_NAME, days: "Tue, Thu, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
-  { id: "WD-01", course: "Web Development", room: ACADEMY_LAB_NAME, days: "Mon, Wed, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
+  { id: "BC-01", course: "Basic Computer", room: ACADEMY_LAB_NAME, sessionId: "boys-1", sessionName: "1 Boys Session", days: SCHOOL_DAYS, shift: "1 Boys Session", time: "09:00 AM - 11:00 AM", capacity: 25, enrolled: 0 },
+  { id: "GD-01", course: "Graphic Designing", room: ACADEMY_LAB_NAME, sessionId: "boys-1", sessionName: "1 Boys Session", days: SCHOOL_DAYS, shift: "1 Boys Session", time: "09:00 AM - 11:00 AM", capacity: 20, enrolled: 0 },
+  { id: "VE-01", course: "Video Editing", room: ACADEMY_LAB_NAME, sessionId: "females-1", sessionName: "1 Females Session", days: SCHOOL_DAYS, shift: "1 Females Session", time: "12:00 PM - 02:00 PM", capacity: 20, enrolled: 0 },
+  { id: "WD-01", course: "Web Development", room: ACADEMY_LAB_NAME, sessionId: "females-2", sessionName: "2 Females Session", days: SCHOOL_DAYS, shift: "2 Females Session", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
+  { id: "MO-01", course: "MS Office", room: ACADEMY_LAB_NAME, sessionId: "boys-1", sessionName: "1 Boys Session", days: SCHOOL_DAYS, shift: "1 Boys Session", time: "09:00 AM - 11:00 AM", capacity: 20, enrolled: 0 },
 ];
 
 const TABS = [
@@ -172,7 +175,10 @@ export default function TeacherDashboard({
   const todayLabel = formatDate(today);
   const query = normalize(globalSearch);
   const courses = adminData.courses.length ? adminData.courses : FALLBACK_COURSES;
-  const batches = adminData.batches.length ? adminData.batches : FALLBACK_BATCHES;
+  const batches = adminData.batches.length ? adminData.batches : FALLBACK_BATCHES.map((batch) => {
+    const session = adminData.sessions?.find((item) => item.id === batch.sessionId);
+    return session ? { ...batch, sessionName: session.name, shift: session.name, days: session.days, time: session.time } : batch;
+  });
   const students = adminData.students;
   const teachers = adminData.teachers;
   const notices = adminData.notices;
@@ -242,7 +248,7 @@ export default function TeacherDashboard({
     return isVisible && matchesQuery;
   });
 
-  const visibleBatches = batches.filter((batch) => !query || normalize(`${batch.id} ${batch.course} ${batch.room} ${batch.days} ${batch.time}`).includes(query));
+  const visibleBatches = batches.filter((batch) => !query || normalize(`${batch.id} ${batch.course} ${batch.room} ${batch.sessionName} ${batch.days} ${batch.time}`).includes(query));
   const visibleRoster = facultyStudents.filter((student) => {
     const searchable = `${student.id} ${student.name} ${student.father} ${student.phone} ${student.course} ${student.batch} ${student.qualification}`;
     return (!query || normalize(searchable).includes(query)) &&
@@ -509,9 +515,9 @@ export default function TeacherDashboard({
                       <article key={batch.id} className="min-w-0 rounded-2xl border border-slate-100 bg-slate-50/80 p-4 transition hover:-translate-y-0.5 hover:border-[#F5B91B]/50 hover:bg-white hover:shadow-md">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-cyan-700">{batch.id}</p><h3 className="mt-1 break-words font-black text-[#082B59]">{batch.course}</h3></div>
-                          <span className="shrink-0 rounded-full bg-[#F5B91B]/20 px-2.5 py-1 text-[10px] font-black text-[#082B59]">Evening</span>
+                          <span className="shrink-0 rounded-full bg-[#F5B91B]/20 px-2.5 py-1 text-[10px] font-black text-[#082B59]">{batch.sessionName || batch.shift}</span>
                         </div>
-                        <p className="mt-3 text-xs text-slate-600">{batch.days} · {batch.time}</p>
+                        <p className="mt-3 text-xs text-slate-600">{batch.sessionName} · {batch.days} · {batch.time}</p>
                         <p className="mt-1 text-xs text-slate-500">Lab allocation: {batch.room || "To be assigned"}</p>
                         <p className="mt-1 text-xs font-bold text-[#082B59]">Standard course fee: Rs. {COURSE_FEE.toLocaleString()}</p>
                         <button type="button" onClick={() => takeAttendance(batch)} className={`${standardButton} mt-4 w-full`}>Take Attendance</button>
@@ -548,7 +554,7 @@ export default function TeacherDashboard({
                 const count = students.filter((student) => matchesStudentBatch(student, batch)).length;
                 const completion = Number(syllabusProgress[batch.id] || 0);
                 return <article key={batch.id} className="flex min-w-0 flex-col rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#F5B91B]/50 hover:shadow-lg">
-                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-cyan-700">{batch.id} · {batch.days}</p><h3 className="mt-2 break-words text-lg font-black text-[#082B59]">{batch.course}</h3></div><span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-black ${isAssigned ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{isAssigned ? "Assigned" : "Academy batch"}</span></div>
+                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-cyan-700">{batch.id} · {batch.sessionName} · {batch.days}</p><h3 className="mt-2 break-words text-lg font-black text-[#082B59]">{batch.course}</h3></div><span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-black ${isAssigned ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{isAssigned ? "Assigned" : "Academy batch"}</span></div>
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><InfoTile label="Schedule" value={batch.time} /><InfoTile label="Lab / Room" value={batch.room} /><InfoTile label="Enrolled" value={`${count} students`} /><InfoTile label="Capacity" value={`${batch.capacity || "—"} seats`} /></div>
                   <div className="mt-4 rounded-xl border border-cyan-100 bg-cyan-50/50 p-4"><div className="flex items-center justify-between gap-2"><label htmlFor={`progress-${batch.id}`} className="text-xs font-black text-[#082B59]">Syllabus completion</label><strong className="text-sm text-cyan-800">{completion}%</strong></div><input id={`progress-${batch.id}`} type="range" min="0" max="100" step="5" value={completion} onChange={(event) => setSyllabusPercent(batch.id, event.target.value)} className="mt-3 w-full accent-[#16B8E8]" aria-label={`${batch.course} syllabus completion`} /><div className="mt-2 flex justify-between text-[10px] font-semibold text-slate-400"><span>0%</span><span>100%</span></div></div>
                   <p className="mt-3 text-xs font-bold text-slate-600">Course fee: Rs. {COURSE_FEE.toLocaleString()}</p>

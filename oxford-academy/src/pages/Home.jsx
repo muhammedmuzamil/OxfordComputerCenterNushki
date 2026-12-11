@@ -464,7 +464,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         }));
       };
       applySessions();
-      void ensureAdminDataReady().then(applySessions);
+      void ensureAdminDataReady().then(applySessions).catch(() => {});
     }).catch(() => {
       if (active) setSubmissionError("Session options could not be loaded. Please refresh and try again.");
     });

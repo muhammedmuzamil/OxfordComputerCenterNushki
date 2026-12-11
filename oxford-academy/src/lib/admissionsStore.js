@@ -64,11 +64,16 @@ function normalizeData(value) {
   });
   const sessionById = new Map(sessions.map((session) => [session.id, session]));
   const batches = (Array.isArray(source.batches) ? source.batches : []).map((batch, index) => {
-    const session = sessionById.get(batch.sessionId) || sessions[index % sessions.length];
+    const priorShift = String(batch.shift || "").trim().toLowerCase();
+    const session = sessionById.get(batch.sessionId)
+      || sessions.find((item) => item.name.toLowerCase() === priorShift)
+      || sessions[index % sessions.length];
     return {
       ...batch,
       id: String(batch.id || "BATCH"),
-      course: String(batch.course || "Course pending"),
+      course: String(batch.course || "").trim() === "MS Office & Digital Productivity"
+        ? "MS Office"
+        : String(batch.course || "Course pending"),
       room: ACADEMY_LAB_NAME,
       sessionId: session.id,
       shift: session.name,
@@ -103,6 +108,8 @@ function normalizeData(value) {
       sessionId: session.id,
       batch: session.name,
       preferredBatch: session.name,
+      days: SCHOOL_DAYS,
+      time: session.time,
     };
   });
   const students = (Array.isArray(source.students) ? source.students : []).map((student, index) => {
@@ -133,6 +140,8 @@ function normalizeData(value) {
       })),
       sessionId: session.id,
       preferredBatch: session.name,
+      days: SCHOOL_DAYS,
+      time: session.time,
     };
   }).filter((student) => !deletedStudentIds.has(String(student.id ?? student.studentId)));
   const courseRecords = (Array.isArray(source.courses) ? source.courses : []).map((course) => ({
@@ -159,8 +168,8 @@ function normalizeData(value) {
       phone: String(teacher.phone || ""),
       role: String(teacher.role || "Instructor"),
       courses: Array.isArray(teacher.courses)
-        ? teacher.courses.map((course) => String(course || "")).filter(Boolean)
-        : [String(teacher.course || "")].filter(Boolean),
+        ? teacher.courses.map((course) => String(course || "").trim() === "MS Office & Digital Productivity" ? "MS Office" : String(course || "")).filter(Boolean)
+        : [String(teacher.course || "").trim() === "MS Office & Digital Productivity" ? "MS Office" : String(teacher.course || "")].filter(Boolean),
       batch: assignedBatch,
       days: SCHOOL_DAYS,
       time: assignedTimes.length ? assignedTimes.join(" · ") : sessions[0].time,
@@ -354,6 +363,7 @@ async function hydrateFromRemote() {
     if (error) throw error;
     if (!data?.length) return;
     const remote = normalizeData({});
+    remote.sessions = [];
     const tombstones = {};
     for (const row of data) {
       const { record_type: type, record_id: id, payload } = row;

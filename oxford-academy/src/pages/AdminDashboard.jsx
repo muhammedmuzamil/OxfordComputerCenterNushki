@@ -1534,6 +1534,7 @@ export default function AdminDashboard({
                           <p className="mt-0.5 truncate text-xs text-slate-500">
                             {admission.course} · {admission.batch}
                           </p>
+                          <p className="mt-1 truncate text-[11px] text-slate-500">{admission.days} · {admission.time}</p>
                           <p className="mt-1 text-[11px] text-slate-400">
                             {admission.phone} · {admission.qualification || "Qualification pending"}
                           </p>
@@ -1837,16 +1838,40 @@ export default function AdminDashboard({
               <section>
                 <SectionHeading
                   title="Active Batches"
-                  description="Course schedules, rooms and available seats."
+                  description="Weekday course schedules, session assignments and available seats."
                   action={
-                    <button
-                      onClick={() => setModal("addBatch")}
-                      className="rounded-xl bg-[#082B59] px-4 py-3 text-sm font-bold text-white"
-                    >
-                      + Create Batch
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={openSessionEditor}
+                        className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-[#082B59] transition hover:border-[#F5B91B]"
+                      >
+                        Edit Session Timings
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModal("addBatch")}
+                        className="rounded-xl bg-[#082B59] px-4 py-3 text-sm font-bold text-white"
+                      >
+                        + Create Batch
+                      </button>
+                    </div>
                   }
                 />
+                <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {sessions.map((session) => {
+                    const concurrentCourses = [...new Set(batches.filter((batch) => batch.sessionId === session.id).map((batch) => batch.course))];
+                    return (
+                      <article key={session.id} className="rounded-[22px] border border-[#F5B91B]/35 bg-white p-5 shadow-sm">
+                        <p className="text-xs font-black uppercase tracking-wider text-cyan-700">{session.audience} · {session.days}</p>
+                        <h3 className="mt-2 text-lg font-black text-[#082B59]">{session.name}</h3>
+                        <p className="mt-1 text-sm font-semibold text-slate-600">{session.time}</p>
+                        <p className="mt-4 text-[10px] font-black uppercase tracking-wider text-slate-400">Courses in this session</p>
+                        <p className="mt-1 break-words text-sm font-semibold text-slate-700">{concurrentCourses.length ? concurrentCourses.join(" · ") : "No courses assigned yet"}</p>
+                      </article>
+                    );
+                  })}
+                </div>
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {batches.map((batch) => (
                     <div key={batch.id} className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
@@ -2346,7 +2371,9 @@ export default function AdminDashboard({
             <InfoCell label="Date of birth" value={selectedAdmission.dob} />
             <InfoCell label="Qualification" value={selectedAdmission.qualification} />
             <InfoCell label="Applicant notes" value={selectedAdmission.notes} />
-            <InfoCell label="Preferred batch" value={selectedAdmission.batch} />
+            <InfoCell label="Preferred session" value={selectedAdmission.preferredBatch || selectedAdmission.batch} />
+            <InfoCell label="Class days" value={selectedAdmission.days || SCHOOL_DAYS} />
+            <InfoCell label="Session time" value={selectedAdmission.time || "To be confirmed"} />
             <InfoCell label="Application date" value={selectedAdmission.date} />
             <InfoCell label="Submitted at" value={selectedAdmission.submittedAtLabel || selectedAdmission.submittedAt} />
             <InfoCell label="Current status" value={selectedAdmission.status} />
@@ -2537,14 +2564,14 @@ export default function AdminDashboard({
               </Field>
               <Field label="Assigned batch">
                 <select className={inputClass} value={teacherForm.batch} onChange={(e) => setTeacherForm((v) => ({ ...v, batch: e.target.value }))}>
-                  {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}
+                  {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course} · {batch.sessionName}</option>)}
                 </select>
               </Field>
               <Field label="Teaching days">
-                <input className={inputClass} value={teacherForm.days} onChange={(e) => setTeacherForm((v) => ({ ...v, days: e.target.value }))} placeholder="Mon, Wed, Fri" />
+                <input className={inputClass} value={SCHOOL_DAYS} readOnly />
               </Field>
               <Field label="Schedule / timings">
-                <input className={inputClass} value={EVENING_TIME} readOnly aria-label="Evening teaching schedule" />
+                <input className={inputClass} value={batches.find((batch) => batch.id === teacherForm.batch)?.time || DEFAULT_SESSION_TIME} readOnly aria-label="Assigned session timings" />
               </Field>
               <Field label="Status">
                 <select className={inputClass} value={teacherForm.status} onChange={(e) => setTeacherForm((v) => ({ ...v, status: e.target.value }))}>
@@ -2590,15 +2617,15 @@ export default function AdminDashboard({
               </Field>
               <Field label="Assigned batch">
                 <select className={inputClass} value={teacherReviewForm.batch} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, batch: e.target.value }))}>
-                  {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}
+                  {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course} · {batch.sessionName}</option>)}
                   {!batches.some((batch) => batch.id === teacherReviewForm.batch) && teacherReviewForm.batch && <option value={teacherReviewForm.batch}>{teacherReviewForm.batch}</option>}
                 </select>
               </Field>
               <Field label="Teaching days">
-                <input className={inputClass} value={teacherReviewForm.days} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, days: e.target.value }))} />
+                <input className={inputClass} value={SCHOOL_DAYS} readOnly />
               </Field>
               <Field label="Schedule / timings">
-                <input className={inputClass} value={EVENING_TIME} readOnly aria-label="Evening teaching schedule" />
+                <input className={inputClass} value={batches.find((batch) => batch.id === teacherReviewForm.batch.split(",")[0].trim())?.time || DEFAULT_SESSION_TIME} readOnly aria-label="Assigned session timings" />
               </Field>
               <Field label="Status">
                 <select className={inputClass} value={teacherReviewForm.status} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, status: e.target.value }))}>
@@ -2638,6 +2665,55 @@ export default function AdminDashboard({
         </Modal>
       )}
 
+      {/* EDIT SESSION TIMINGS */}
+      {modal === "sessionTimings" && (
+        <Modal title="Edit Session Timings" subtitle="Timing changes apply to every course assigned to that session." onClose={() => setModal(null)} wide>
+          <form onSubmit={saveSessionTimings} className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-3">
+              {sessions.map((session) => {
+                const edited = sessionForm.find((item) => item.id === session.id) || session;
+                return (
+                  <section key={session.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <h3 className="font-black text-[#082B59]">{session.name}</h3>
+                    <p className="mt-1 text-xs text-slate-500">{session.days} · {session.audience}</p>
+                    <label className="mt-4 block text-xs font-bold text-slate-600">
+                      Start time
+                      <input
+                        type="time"
+                        required
+                        value={edited.startTime}
+                        onChange={(event) => {
+                          setSessionForm((current) => current.map((item) => item.id === session.id ? { ...item, startTime: event.target.value } : item));
+                          setSessionFormError("");
+                        }}
+                        className={`${inputClass} mt-1.5`}
+                      />
+                    </label>
+                    <label className="mt-3 block text-xs font-bold text-slate-600">
+                      End time
+                      <input
+                        type="time"
+                        required
+                        value={edited.endTime}
+                        onChange={(event) => {
+                          setSessionForm((current) => current.map((item) => item.id === session.id ? { ...item, endTime: event.target.value } : item));
+                          setSessionFormError("");
+                        }}
+                        className={`${inputClass} mt-1.5`}
+                      />
+                    </label>
+                  </section>
+                );
+              })}
+            </div>
+            {sessionFormError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{sessionFormError}</p>}
+            <div className="flex justify-end">
+              <button type="submit" className="min-h-11 rounded-xl bg-[#082B59] px-5 py-3 text-sm font-black text-white transition hover:bg-[#103d76]">Save Session Timings</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {/* CREATE BATCH */}
       {modal === "addBatch" && (
         <Modal title="Create New Batch" subtitle="Add a course batch and schedule." onClose={() => setModal(null)}>
@@ -2653,11 +2729,16 @@ export default function AdminDashboard({
             <Field label="Room / Lab">
               <input className={inputClass} value={ACADEMY_LAB_NAME} readOnly aria-label="Academy computer lab" />
             </Field>
+            <Field label="Session">
+              <select className={inputClass} value={batchForm.sessionId} onChange={(e) => setBatchForm((v) => ({ ...v, sessionId: e.target.value }))}>
+                {sessions.map((session) => <option key={session.id} value={session.id}>{session.name} · {session.time}</option>)}
+              </select>
+            </Field>
             <Field label="Class days">
-              <input className={inputClass} value={batchForm.days} onChange={(e) => setBatchForm((v) => ({ ...v, days: e.target.value }))} />
+              <input className={inputClass} value={SCHOOL_DAYS} readOnly />
             </Field>
             <Field label="Class time">
-              <input className={inputClass} value={EVENING_TIME} readOnly aria-label="Evening batch schedule" />
+              <input className={inputClass} value={sessions.find((session) => session.id === batchForm.sessionId)?.time || DEFAULT_SESSION_TIME} readOnly aria-label="Selected session timings" />
             </Field>
             <Field label="Capacity">
               <input type="number" min="1" className={inputClass} value={batchForm.capacity} onChange={(e) => setBatchForm((v) => ({ ...v, capacity: e.target.value }))} />
