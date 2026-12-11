@@ -315,3 +315,33 @@ html.dark-theme body {
       transition-duration: 0.01ms !important;
     }
   }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+    :is(.ox-modal, .admin-modal, .teacher-modal, .student-modal) {
+    border-color: #26384f !important;
+    background-color: #0b1b30 !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+    :is(.ox-modal > div:first-child, .admin-modal-header, .teacher-modal > header, .student-modal > header) {
+    border-color: #26384f !important;
+    background-color: #10243b !important;
+    color: #f1f5f9 !important;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .readiness-check {
+    border-color: #15516a !important;
+    background-color: #102d42 !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .role-assistant-panel {
+    border-color: #26384f !important;
+    background-color: #0b1b30 !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .role-assistant-panel > div {
+    background-color: #09182b !important;
+  }

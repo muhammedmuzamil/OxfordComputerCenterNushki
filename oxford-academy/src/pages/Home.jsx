@@ -1,7 +1,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
+import developerPortrait from "../assets/dev image .jpg";
+import ReadinessCheck from "../components/ReadinessCheck";
+import PersonAvatar from "../components/PersonAvatar";
+import RoleAssistant from "../components/RoleAssistant";
 import ThemeToggle from "../components/ThemeToggle";
+import { compressProfileImage } from "../lib/media";
+import { sessionMatchesGender } from "../lib/sessionAudience";
+import { calculateReadiness } from "../lib/readiness";
 
 /* =========================================================
    OXFORD COMPUTER CENTER & OXFORD ACADEMY — NUSHKI
@@ -405,6 +412,7 @@ function Modal({ open, onClose, title, children, wide = false }) {
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-[#031326]/75 p-4 backdrop-blur-md"
+      role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -413,6 +421,9 @@ function Modal({ open, onClose, title, children, wide = false }) {
         className={`ox-modal relative max-h-[90vh] w-full ${
           wide ? "max-w-2xl" : "max-w-lg"
         } overflow-y-auto rounded-[28px] bg-white shadow-2xl`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur">
           <h3 className="text-xl font-extrabold text-[#082B59]">{title}</h3>
@@ -441,9 +452,13 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
     email: "",
     phone: "",
     course: selectedCourse,
+    gender: "",
     batch: "",
     notes: "",
+    photoDataUrl: "",
   });
+  const [readinessAnswers, setReadinessAnswers] = useState({});
+  const [photoError, setPhotoError] = useState("");
   const [availableSessions, setAvailableSessions] = useState([]);
   const [loadedCourses, setLoadedCourses] = useState([]);
 
@@ -462,6 +477,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
   ];
   const selectedCatalogCourse = getCatalogCourse(form.course, adminCourses.length ? adminCourses : loadedCourses);
   const selectedCourseFee = Number(selectedCatalogCourse?.fee ?? STANDARD_COURSE_FEE);
+  const filteredSessions = availableSessions.filter((session) => sessionMatchesGender(session, form.gender));
+  const readiness = calculateReadiness(readinessAnswers, form.course);
 
   useEffect(() => {
     let active = true;
@@ -476,9 +493,11 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         setAvailableSessions(nextSessions);
         setForm((current) => ({
           ...current,
-          batch: nextSessions.some((session) => session.id === current.batch)
+          batch: nextSessions.some((session) => session.id === current.batch && sessionMatchesGender(session, current.gender))
             ? current.batch
-            : nextSessions[0]?.id || "",
+            : current.gender
+              ? nextSessions.find((session) => sessionMatchesGender(session, current.gender))?.id || ""
+              : "",
         }));
       };
       applySessions();
@@ -491,7 +510,28 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
   }, []);
 
   const update = (e) => {
-    setForm((old) => ({ ...old, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setForm((old) => ({ ...old, [name]: value }));
+    if (name === "course") setReadinessAnswers({});
+  };
+
+  const updateGender = (event) => {
+    const gender = event.target.value;
+    const matchingSession = availableSessions.find((session) => sessionMatchesGender(session, gender));
+    setForm((current) => ({ ...current, gender, batch: matchingSession?.id || "" }));
+  };
+
+  const updatePhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setPhotoError("");
+    try {
+      const photoDataUrl = await compressProfileImage(file);
+      setForm((current) => ({ ...current, photoDataUrl }));
+    } catch (error) {
+      setPhotoError(error.message || "The selected photo could not be processed.");
+    }
   };
 
   const submit = async (e) => {
@@ -503,7 +543,9 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
     try {
       const { createAdmissionRequest } = await import("../lib/admissionsStore");
       const course = form.course.replace(/\s+Course$/i, "").trim();
-      const selectedSession = availableSessions.find((session) => session.id === form.batch);
+      const selectedSession = filteredSessions.find((session) => session.id === form.batch);
+      if (!form.gender || !selectedSession) throw new Error("Choose a gender and a matching session.");
+      if (readiness.readinessPercent === null) throw new Error("Complete the three readiness questions before submitting.");
       const result = createAdmissionRequest({
         name: form.studentName.trim(),
         father: form.guardianName.trim(),
@@ -511,6 +553,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         phone: form.phone.trim(),
         dob: form.dob,
         qualification: form.qualification.trim(),
+        gender: form.gender,
+        photoDataUrl: form.photoDataUrl,
         course,
         courseTitle: form.course,
         fee: selectedCourseFee,
@@ -518,6 +562,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         batch: form.batch,
         preferredBatch: selectedSession?.name || form.batch,
         notes: form.notes.trim(),
+        ...readiness,
+        readinessAnswers,
       });
       setSubmittedRequest(result.request);
       const sync = await result.syncPromise;
@@ -527,8 +573,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         : sync.configured
           ? "Your request is saved on this device. Online sync is unavailable right now; the academy can review it from this browser."
           : "Your request is saved on this device and will remain available in this browser.");
-    } catch {
-      setSubmissionError("We could not submit your request. Please try again or contact the academy.");
+    } catch (error) {
+      setSubmissionError(error.message || "We could not submit your request. Please try again or contact the academy.");
     } finally {
       setSubmitting(false);
     }
@@ -648,6 +694,28 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         </label>
 
         <label className="text-sm font-semibold text-slate-700">
+          Gender *
+          <select required name="gender" value={form.gender} onChange={updateGender} className={fieldClass}>
+            <option value="">Choose gender</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+          </select>
+        </label>
+
+        <div className="text-sm font-semibold text-slate-700">
+          <span className="block">Student photo (optional)</span>
+          <div className="mt-2 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <PersonAvatar photo={form.photoDataUrl} gender={form.gender} name={form.studentName || "Student"} className="h-14 w-14" />
+            <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-[#082B59] transition hover:border-cyan-300">
+              Choose from gallery<input type="file" accept="image/*" onChange={updatePhoto} className="sr-only" />
+            </label>
+            {form.photoDataUrl && <button type="button" onClick={() => setForm((current) => ({ ...current, photoDataUrl: "" }))} className="min-h-11 rounded-xl px-3 text-xs font-bold text-rose-700 hover:bg-rose-50">Remove photo</button>}
+            <p className="w-full text-[11px] font-normal leading-5 text-slate-500">Images are resized and compressed in your browser. Maximum source size: 12 MB.</p>
+          </div>
+          {photoError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">{photoError}</p>}
+        </div>
+
+        <label className="text-sm font-semibold text-slate-700">
           Select Course *
           <select
             required
@@ -676,13 +744,19 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
           className={fieldClass}
         >
           <option value="">Choose a session</option>
-          {availableSessions.map((session) => (
+            {filteredSessions.map((session) => (
             <option key={session.id} value={session.id}>
               {session.name} · {session.time}
             </option>
           ))}
         </select>
       </label>
+
+        <ReadinessCheck
+          course={form.course}
+          answers={readinessAnswers}
+          onChange={(question, value) => setReadinessAnswers((current) => ({ ...current, [question]: value }))}
+        />
 
       <div className="rounded-xl bg-[#eff7ff] p-4 text-xs leading-6 text-slate-600">
         Please ensure that your information is correct. The academy will
@@ -888,6 +962,7 @@ export default function Home() {
   const [adminCourses, setAdminCourses] = useState([]);
   const [adminSessions, setAdminSessions] = useState([]);
   const [developerOpen, setDeveloperOpen] = useState(false);
+  const [developerPortraitFailed, setDeveloperPortraitFailed] = useState(false);
   const [slidePaused, setSlidePaused] = useState(false);
 
   const [headerScrolled, setHeaderScrolled] = useState(false);
@@ -1221,7 +1296,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
           {/* Branding */}
           <a href="#home" className="flex min-w-0 items-center gap-3">
-            <AcademyCrest className="h-11 w-11 sm:h-14 sm:w-14" />
+            <AcademyCrest className="h-14 w-14 sm:h-16 sm:w-16" />
             <div className="min-w-0">
               <p
                 className={`truncate text-sm font-black tracking-tight sm:text-base ${
@@ -2034,7 +2109,7 @@ export default function Home() {
             {/* Brand */}
             <div>
               <div className="flex items-center gap-3">
-                <AcademyCrest className="h-[68px] w-[68px]" />
+                <AcademyCrest className="h-20 w-20 sm:h-[88px] sm:w-[88px]" />
                 <div>
                   <h3 className="text-sm font-black tracking-wide">
                     OXFORD COMPUTER CENTER
@@ -2215,8 +2290,10 @@ export default function Home() {
         title="Developer Profile"
       >
         <div className="text-center">
-          <div className="ox-pulse mx-auto flex h-24 w-24 items-center justify-center rounded-[30px] bg-gradient-to-br from-[#082B59] to-[#16B8E8] text-4xl font-black text-white">
-            M
+          <div className="mx-auto h-28 w-28 overflow-hidden rounded-[30px] border-4 border-[#F5B91B]/70 bg-gradient-to-br from-[#082B59] to-[#16B8E8] shadow-lg sm:h-32 sm:w-32">
+            {developerPortraitFailed
+              ? <div className="grid h-full w-full place-items-center text-4xl font-black text-white">M</div>
+              : <img src={developerPortrait} alt={DEVELOPER.name} loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setDeveloperPortraitFailed(true)} />}
           </div>
 
           <h3 className="mt-6 text-2xl font-black text-[#082B59]">
@@ -2268,6 +2345,14 @@ export default function Home() {
           </p>
         </div>
       </Modal>
+
+      <RoleAssistant
+        role="public"
+        context={{
+          courses: adminCourses.length ? adminCourses : COURSES.map((course) => ({ name: course.title, fee: STANDARD_COURSE_FEE })),
+          sessions: adminSessions,
+        }}
+      />
 
       {/* Floating enrollment shortcut */}
       <button

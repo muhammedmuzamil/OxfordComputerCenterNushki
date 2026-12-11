@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
 import PortalIcon from "../components/PortalIcon";
+import PersonAvatar from "../components/PersonAvatar";
+import RoleAssistant from "../components/RoleAssistant";
 import { DEFAULT_ACADEMY_COURSES, getCourseFee, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
+import { compressProfileImage } from "../lib/media";
 
 const FALLBACK_COURSES = DEFAULT_ACADEMY_COURSES;
 
@@ -141,6 +144,9 @@ export default function TeacherDashboard({
   const [pendingDelete, setPendingDelete] = useState(null);
   const [evaluationForm, setEvaluationForm] = useState({ score: "", status: "Not Evaluated", feedback: "" });
   const [assignmentForm, setAssignmentForm] = useState({ title: "", target: "All academy", dueDate: "", type: "Assignment", description: "" });
+  const [photoError, setPhotoError] = useState("");
+  const [photoMessage, setPhotoMessage] = useState("");
+  const [refreshNotice, setRefreshNotice] = useState("");
 
   useEffect(() => subscribeAdminData(setAdminData), []);
 
@@ -278,6 +284,32 @@ export default function TeacherDashboard({
 
   function updateShared(patch) {
     saveAdminData(patch);
+  }
+
+  function refreshSharedData() {
+    setAdminData(loadAdminData());
+    setRefreshNotice("Academy roster, batches, and class updates have been refreshed.");
+  }
+
+  async function updateTeacherPhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!teacherRecord) {
+      setPhotoError("Ask the academy administrator to link your faculty profile before adding a photo.");
+      setPhotoMessage("");
+      return;
+    }
+    setPhotoError("");
+    setPhotoMessage("");
+    try {
+      const photoDataUrl = await compressProfileImage(file);
+      const nextTeachers = teachers.map((teacher) => teacher.id === teacherRecord.id ? { ...teacher, photoDataUrl } : teacher);
+      const result = saveAdminData({ teachers: nextTeachers });
+      setPhotoMessage(result.persisted ? "Profile photo updated." : "Photo updated for this session, but browser storage is unavailable.");
+    } catch (error) {
+      setPhotoError(error.message || "The selected photo could not be processed.");
+    }
   }
 
   function setSyllabusPercent(batchId, value) {
@@ -459,14 +491,20 @@ export default function TeacherDashboard({
         <section className="no-print teacher-enter mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div className="min-w-0">
             <p className="mb-2 text-[10px] font-black uppercase tracking-[.22em] text-cyan-700">Oxford Academy · Faculty Control Center</p>
-            <h1 className="break-words text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">Welcome, {teacherName}</h1>
+            <div className="flex items-center gap-4">
+              <PersonAvatar photo={teacherRecord?.photoDataUrl} gender={teacherRecord?.gender} name={teacherName} className="h-16 w-16 sm:h-[72px] sm:w-[72px]" />
+              <h1 className="min-w-0 break-words text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">Welcome, {teacherName}</h1>
+            </div>
             <p className="mt-2 break-words text-sm text-slate-500">{designation} · {teacherEmail}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => takeAttendance(scheduleBatches[0])} className={standardButton}>Take Attendance</button>
             <button type="button" onClick={openClassNotice} className={secondaryButton}>+ Post Class Notice</button>
+            <button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh Records</button>
             <button type="button" onClick={printFacultyReport} className={secondaryButton}>Print Faculty Report</button>
+            <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-[#082B59] transition hover:border-cyan-300">Change profile photo<input type="file" accept="image/*" onChange={updateTeacherPhoto} className="sr-only" /></label>
           </div>
+          {(refreshNotice || photoMessage || photoError) && <div className="text-xs font-semibold">{refreshNotice && <p role="status" className="text-emerald-700">{refreshNotice}</p>}{photoMessage && <p role="status" className="text-emerald-700">{photoMessage}</p>}{photoError && <p role="alert" className="text-rose-700">{photoError}</p>}</div>}
         </section>
 
         <PortalSearch
@@ -555,10 +593,10 @@ export default function TeacherDashboard({
             <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               {[...ATTENDANCE_STATUSES.map((status) => ({ label: status, value: attendanceCounts[status] || 0 })), { label: "Attendance %", value: `${attendanceRate}%` }].map((item) => <div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold text-slate-500">{item.label}</p><p className="mt-2 text-2xl font-black text-[#082B59]">{item.value}</p></div>)}
             </div>
-            {!students.length ? <EmptyState title="No enrolled students yet" message="Students approved from Admin Admissions will appear here automatically." action={<button type="button" onClick={() => setActiveTab("overview")} className={secondaryButton}>Back to Overview</button>} /> : !selectedAttendanceBatch ? <EmptyState title="No batch selected" message="Add a batch in the administration dashboard to open its register." /> : !attendanceStudents.length ? <EmptyState title="No enrolled students in this batch" message="Approved students assigned to this course or batch will appear here automatically." /> : <div className="space-y-3">
+            {!students.length ? <EmptyState title="No enrolled students yet" message="Students approved from Admin Admissions will appear here automatically." action={<button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh student roster</button>} /> : !selectedAttendanceBatch ? <EmptyState title="No batch selected" message="Ask administration to create a batch, or refresh to check for a new schedule." action={<button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh batches</button>} /> : !attendanceStudents.length ? <EmptyState title="No enrolled students in this batch" message="Approved students assigned to this course or batch will appear here automatically." action={<button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh student roster</button>} /> : <div className="space-y-3">
               {attendanceStudents.map((student) => {
                 const record = selectedAttendanceRecords[student.id] || {};
-                return <article key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center"><div className="min-w-0"><p className="break-words font-black text-[#082B59]">{student.name}</p><p className="mt-1 break-words text-xs text-slate-500">{student.id} · {student.course} · {student.batch}</p></div><div className="flex flex-wrap gap-2">{ATTENDANCE_STATUSES.map((status) => <button key={status} type="button" onClick={() => setAttendanceForStudent(student.id, status)} aria-pressed={record.status === status} className={`min-h-11 rounded-xl px-3 text-xs font-bold transition ${record.status === status ? status === "Present" ? "bg-emerald-600 text-white" : status === "Absent" ? "bg-rose-600 text-white" : status === "Late" ? "bg-amber-500 text-white" : "bg-sky-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{status}</button>)}</div></div><label className="mt-3 block text-xs font-bold text-slate-500">Short remark<input value={record.remark || ""} onChange={(event) => setAttendanceRemark(student.id, event.target.value)} placeholder="Optional note" className={`${INPUT_CLASS} mt-1.5`} /></label></article>;
+                return <article key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center"><div className="flex min-w-0 items-center gap-3"><PersonAvatar photo={student.photoDataUrl} gender={student.gender} name={student.name} className="h-12 w-12" /><div className="min-w-0"><p className="break-words font-black text-[#082B59]">{student.name}</p><p className="mt-1 break-words text-xs text-slate-500">{student.id} · {student.course} · {student.batch}</p></div></div><div className="flex flex-wrap gap-2">{ATTENDANCE_STATUSES.map((status) => <button key={status} type="button" onClick={() => setAttendanceForStudent(student.id, status)} aria-pressed={record.status === status} className={`min-h-11 rounded-xl px-3 text-xs font-bold transition ${record.status === status ? status === "Present" ? "bg-emerald-600 text-white" : status === "Absent" ? "bg-rose-600 text-white" : status === "Late" ? "bg-amber-500 text-white" : "bg-sky-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{status}</button>)}</div></div><label className="mt-3 block text-xs font-bold text-slate-500">Short remark<input value={record.remark || ""} onChange={(event) => setAttendanceRemark(student.id, event.target.value)} placeholder="Optional note" className={`${INPUT_CLASS} mt-1.5`} /></label></article>;
               })}
             </div>}
           </section>
@@ -572,8 +610,8 @@ export default function TeacherDashboard({
               <label className="block text-xs font-bold text-slate-600">Filter by batch<select value={rosterBatchFilter} onChange={(event) => setRosterBatchFilter(event.target.value)} className={`${INPUT_CLASS} mt-1.5`}><option value="All">All batches</option>{batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}</select></label>
             </div>
             {visibleRoster.length ? <>
-              <div className="hidden overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm lg:block"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-4">Student</th><th className="px-4 py-4">Guardian / Phone</th><th className="px-4 py-4">Course / Batch</th><th className="px-4 py-4">Attendance</th><th className="px-4 py-4">Practical Evaluation</th><th className="px-4 py-4 text-right">Profile</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <tr key={student.id} className="transition hover:bg-slate-50"><td className="px-4 py-4"><p className="font-bold text-slate-800">{student.name}</p><p className="mt-1 text-xs text-slate-400">{student.id}</p></td><td className="px-4 py-4"><p className="text-sm">{student.father || "—"}</p><p className="mt-1 text-xs text-slate-500">{student.phone || "—"}</p></td><td className="px-4 py-4"><p className="text-sm font-semibold">{student.course}</p><p className="mt-1 text-xs text-slate-500">{student.batch}</p><p className="mt-1 text-[10px] font-bold text-[#082B59]">Rs. {getCourseFee(student.course, courses).toLocaleString()}</p></td><td className="px-4 py-4 text-sm font-bold text-[#082B59]">{rate}%</td><td className="px-4 py-4"><StatusPill value={evaluation.status} /></td><td className="px-4 py-4 text-right"><button type="button" onClick={() => openStudentProfile(student)} className={secondaryButton}>Inspect</button></td></tr>; })}</tbody></table></div></div>
-              <div className="space-y-3 lg:hidden">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <article key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words font-black text-[#082B59]">{student.name}</h3><p className="mt-1 text-xs text-slate-500">{student.id}</p></div><StatusPill value={evaluation.status} /></div><div className="mt-3 grid grid-cols-2 gap-2"><InfoTile label="Guardian / Phone" value={`${student.father || "—"} · ${student.phone || "—"}`} /><InfoTile label="Course / Batch" value={`${student.course} · ${student.batch}`} /><InfoTile label="Attendance" value={`${rate}%`} /><InfoTile label="Course fee" value={`Rs. ${getCourseFee(student.course, courses).toLocaleString()}`} /></div><button type="button" onClick={() => openStudentProfile(student)} className={`${secondaryButton} mt-3 w-full`}>Student Profile & Evaluation</button></article>; })}</div>
+              <div className="hidden overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm lg:block"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-4">Student</th><th className="px-4 py-4">Guardian / Phone</th><th className="px-4 py-4">Course / Batch</th><th className="px-4 py-4">Attendance</th><th className="px-4 py-4">Practical Evaluation</th><th className="px-4 py-4 text-right">Profile</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <tr key={student.id} className="transition hover:bg-slate-50"><td className="px-4 py-4"><div className="flex items-center gap-3"><PersonAvatar photo={student.photoDataUrl} gender={student.gender} name={student.name} className="h-11 w-11" /><div><p className="font-bold text-slate-800">{student.name}</p><p className="mt-1 text-xs text-slate-400">{student.id}</p></div></div></td><td className="px-4 py-4"><p className="text-sm">{student.father || "—"}</p><p className="mt-1 text-xs text-slate-500">{student.phone || "—"}</p></td><td className="px-4 py-4"><p className="text-sm font-semibold">{student.course}</p><p className="mt-1 text-xs text-slate-500">{student.batch}</p><p className="mt-1 text-[10px] font-bold text-[#082B59]">Rs. {getCourseFee(student.course, courses).toLocaleString()}</p></td><td className="px-4 py-4 text-sm font-bold text-[#082B59]">{rate}%</td><td className="px-4 py-4"><StatusPill value={evaluation.status} /></td><td className="px-4 py-4 text-right"><button type="button" onClick={() => openStudentProfile(student)} className={secondaryButton}>Inspect</button></td></tr>; })}</tbody></table></div></div>
+              <div className="space-y-3 lg:hidden">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <article key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><PersonAvatar photo={student.photoDataUrl} gender={student.gender} name={student.name} className="h-12 w-12" /><div className="min-w-0"><h3 className="break-words font-black text-[#082B59]">{student.name}</h3><p className="mt-1 text-xs text-slate-500">{student.id}</p></div></div><StatusPill value={evaluation.status} /></div><div className="mt-3 grid grid-cols-2 gap-2"><InfoTile label="Guardian / Phone" value={`${student.father || "—"} · ${student.phone || "—"}`} /><InfoTile label="Course / Batch" value={`${student.course} · ${student.batch}`} /><InfoTile label="Attendance" value={`${rate}%`} /><InfoTile label="Course fee" value={`Rs. ${getCourseFee(student.course, courses).toLocaleString()}`} /></div><button type="button" onClick={() => openStudentProfile(student)} className={`${secondaryButton} mt-3 w-full`}>Student Profile & Evaluation</button></article>; })}</div>
             </> : <EmptyState title={students.length ? "No students match these filters" : "No enrolled students yet"} message={students.length ? "Adjust the course, batch, or search filter." : "Approved students from Admin Admissions will appear here automatically."} />}
           </section>
         )}
@@ -596,6 +634,7 @@ export default function TeacherDashboard({
         )}
 
         <PortalDashboardFooter portalLabel="Faculty Control Center" />
+        <RoleAssistant role="teacher" className="!z-40" context={{ courses: (hasFacultyAssignment ? assignedCourses : []).map((name) => ({ name })), sessions: (hasFacultyAssignment ? assignedBatches : []).map((batch) => ({ name: batch.sessionName || batch.id, days: batch.days, time: batch.time })), studentCount: hasFacultyAssignment ? facultyStudents.length : 0 }} />
 
         <section aria-hidden="true" className="teacher-print-area pointer-events-none absolute left-[-10000px] top-0 w-full bg-white p-6 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Faculty Summary · {todayLabel}</p><p className="mt-1">رب زدني علماً · Learn • Grow • Excel</p></header>
@@ -609,7 +648,7 @@ export default function TeacherDashboard({
 
       {selectedStudent && (
         <Modal title="Student Academic Profile & Evaluation" onClose={() => setSelectedStudent(null)}>
-          <div className="mb-5 rounded-2xl bg-[#082B59] p-4 text-white sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold text-blue-200">{selectedStudent.id}</p><h3 className="mt-1 break-words text-xl font-black">{selectedStudent.name}</h3><p className="mt-1 text-sm text-blue-100">{selectedStudent.course} · {selectedStudent.batch}</p></div><StatusPill value={selectedEvaluation?.status || "Not Evaluated"} /></div></div>
+          <div className="mb-5 rounded-2xl bg-[#082B59] p-4 text-white sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><PersonAvatar photo={selectedStudent.photoDataUrl} gender={selectedStudent.gender} name={selectedStudent.name} className="h-14 w-14" /><div className="min-w-0"><p className="text-xs font-bold text-blue-200">{selectedStudent.id}</p><h3 className="mt-1 break-words text-xl font-black">{selectedStudent.name}</h3><p className="mt-1 text-sm text-blue-100">{selectedStudent.course} · {selectedStudent.batch}</p></div></div><StatusPill value={selectedEvaluation?.status || "Not Evaluated"} /></div></div>
           <div className="grid gap-3 sm:grid-cols-2"><InfoTile label="Father / Guardian" value={selectedStudent.father} /><InfoTile label="Phone" value={selectedStudent.phone} /><InfoTile label="Qualification" value={selectedStudent.qualification} /><InfoTile label="Enrollment date" value={formatDate(selectedStudent.enrollmentDate || selectedStudent.admissionDate)} /><InfoTile label="Standard course fee" value={`Rs. ${getCourseFee(selectedStudent.course, courses).toLocaleString()}`} /><InfoTile label="Attendance history" value={`${selectedStudentPresent} present of ${selectedStudentAttendance.length} marked · ${selectedStudentAttendanceRate}%`} /></div>
           <form onSubmit={saveStudentEvaluation} className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <h3 className="font-black text-[#082B59]">Practical Lab Evaluation</h3>

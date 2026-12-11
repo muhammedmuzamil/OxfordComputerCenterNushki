@@ -1,8 +1,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
+import PersonAvatar from "../components/PersonAvatar";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
 import PortalIcon from "../components/PortalIcon";
+import RoleAssistant from "../components/RoleAssistant";
+import { compressProfileImage } from "../lib/media";
+import { batchMatchesGender, sessionMatchesGender } from "../lib/sessionAudience";
 import {
   ACADEMY_LAB_NAME,
   DEFAULT_ACADEMY_COURSES,
@@ -297,17 +301,21 @@ function SectionHeading({ eyebrow, title, description, action }) {
 function Modal({ title, subtitle, onClose, children, wide = false }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-[backdropIn_.18s_ease-out] items-end justify-center bg-[#061a35]/65 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="admin-modal-backdrop fixed inset-0 z-50 flex animate-[backdropIn_.18s_ease-out] items-end justify-center bg-[#061a35]/65 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`animate-[modalIn_.25s_ease-out] max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-white shadow-2xl sm:rounded-[28px] ${
+        className={`admin-modal animate-[modalIn_.25s_ease-out] max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-white shadow-2xl sm:rounded-[28px] ${
           wide ? "max-w-2xl" : "max-w-lg"
         }`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur">
+        <div className="admin-modal-header sticky top-0 z-10 flex items-start justify-between border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur">
           <div>
             <h3 className="text-lg font-black text-slate-900">{title}</h3>
             {subtitle && (
@@ -446,6 +454,8 @@ export default function AdminDashboard({
   const [newCourseForm, setNewCourseForm] = useState({ name: "", duration: "", fee: String(COURSE_FEE), seats: "20" });
   const [newCourseError, setNewCourseError] = useState("");
   const [studentFormError, setStudentFormError] = useState("");
+  const [admissionRecommendation, setAdmissionRecommendation] = useState("");
+  const [profilePhotoError, setProfilePhotoError] = useState("");
   const approvalLocks = useRef(new Set());
   const studentIdSequence = useRef(students.length);
   const [noticeForm, setNoticeForm] = useState({ title: "", message: "" });
@@ -453,6 +463,8 @@ export default function AdminDashboard({
     name: "",
     father: "",
     phone: "",
+    gender: "",
+    photoDataUrl: "",
     course: "Basic Computer",
     batch: "",
     qualification: "Matric",
@@ -462,6 +474,8 @@ export default function AdminDashboard({
     name: "",
     email: "",
     phone: "",
+    gender: "",
+    photoDataUrl: "",
     role: "Instructor",
     course: "Basic Computer",
     batch: "",
@@ -476,6 +490,8 @@ export default function AdminDashboard({
     name: "",
     email: "",
     phone: "",
+    gender: "",
+    photoDataUrl: "",
     role: "Instructor",
     course: "Basic Computer",
     batch: "",
@@ -590,6 +606,7 @@ export default function AdminDashboard({
 
   const dueStudents = students.filter((s) => s.feeStatus === "Due");
   const newAdmissions = admissions.filter((a) => a.status === "New" || a.status === "Pending").length;
+  const eligibleStudentBatches = batches.filter((batch) => batch.course === studentForm.course && batchMatchesGender(batch, studentForm.gender, sessions));
   const activeTeachers = useMemo(
     () => teachers.filter((teacher) => teacher.status !== "Archived"),
     [teachers]
@@ -682,8 +699,7 @@ export default function AdminDashboard({
     if (result.type === "Admission") {
       const applicant = admissions.find((item) => item.id === result.id);
       if (applicant) {
-        setSelectedAdmission(applicant);
-        setModal("admission");
+        openAdmissionDetails(applicant);
       }
       setActiveTab("overview");
       return;
@@ -720,6 +736,8 @@ export default function AdminDashboard({
       email: teacher.email || "",
       phone: teacher.phone || "",
       role: teacher.role || "Instructor",
+      gender: teacher.gender || "",
+      photoDataUrl: teacher.photoDataUrl || "",
       course: teacher.courses?.[0] || "Basic Computer",
       batch: teacher.batch || "",
       days: SCHOOL_DAYS,
@@ -730,6 +748,47 @@ export default function AdminDashboard({
       reviewNotes: teacher.reviewNotes || "",
     });
     setModal("teacherReview");
+  }
+
+  async function selectProfilePhoto(event, setForm) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setProfilePhotoError("");
+    try {
+      const photoDataUrl = await compressProfileImage(file);
+      setForm((current) => ({ ...current, photoDataUrl }));
+    } catch (error) {
+      setProfilePhotoError(error.message || "The selected photo could not be processed.");
+    }
+  }
+
+  function updateStudentGender(gender) {
+    const firstEligibleBatch = batches.find((batch) => batch.course === studentForm.course && batchMatchesGender(batch, gender, sessions));
+    setStudentForm((current) => ({ ...current, gender, batch: firstEligibleBatch?.id || "" }));
+    setStudentFormError("");
+  }
+
+  function updateStudentCourse(course) {
+    const firstEligibleBatch = batches.find((batch) => batch.course === course && batchMatchesGender(batch, studentForm.gender, sessions));
+    setStudentForm((current) => ({ ...current, course, batch: firstEligibleBatch?.id || "" }));
+    setStudentFormError("");
+  }
+
+  function openAdmissionDetails(admission) {
+    setSelectedAdmission(admission);
+    setAdmissionRecommendation(admission.recommendation || "");
+    setModal("admission");
+  }
+
+  function saveAdmissionRecommendation() {
+    if (!selectedAdmission) return;
+    const recommendation = admissionRecommendation.trim();
+    const nextAdmissions = admissions.map((item) => item.id === selectedAdmission.id ? { ...item, recommendation, recommendationUpdatedAt: new Date().toISOString() } : item);
+    setAdmissions(nextAdmissions);
+    saveAdminData({ admissions: nextAdmissions });
+    setSelectedAdmission((current) => current?.id === selectedAdmission.id ? { ...current, recommendation } : current);
+    setActionNotice({ type: "success", message: "Course recommendation saved. It is visible in the applicant's student portal." });
   }
 
   function updateAdmissionStatus(id, status) {
@@ -774,9 +833,14 @@ export default function AdminDashboard({
       const currentBatches = savedData.batches.length ? savedData.batches : batches;
       const courseName = applicantCourse?.name || applicant.course;
       const courseBatches = currentBatches.filter((batch) => getCourseRecord(courseName, [{ name: batch.course }]) !== null);
-      const requestedSessionId = sessions.some((session) => session.id === applicant.sessionId)
+      const eligibleSessions = sessions.filter((session) => sessionMatchesGender(session, applicant.gender));
+      const requestedSessionId = eligibleSessions.some((session) => session.id === applicant.sessionId)
         ? applicant.sessionId
-        : sessions[0]?.id;
+        : eligibleSessions[0]?.id;
+      if (!requestedSessionId) {
+        setActionNotice({ type: "error", message: "No session matches this applicant's selected gender. Update the application session before approval." });
+        return;
+      }
       let assignedBatch = courseBatches
         .filter((batch) => batch.sessionId === requestedSessionId && Number(batch.enrolled || 0) < Number(batch.capacity || 0))
         .slice().sort((left, right) => Number(left.enrolled || 0) - Number(right.enrolled || 0))[0];
@@ -809,8 +873,14 @@ export default function AdminDashboard({
         name: applicant.name,
         father: applicant.father || "",
         phone: applicant.phone || "",
+        gender: applicant.gender || "",
+        photoDataUrl: applicant.photoDataUrl || "",
         dob: applicant.dob || "",
         qualification: applicant.qualification || "",
+        readinessStatus: applicant.readinessStatus || "Not assessed",
+        readinessPercent: applicant.readinessPercent ?? null,
+        readinessAnswers: applicant.readinessAnswers || {},
+        prerequisiteCourse: applicant.prerequisiteCourse || "",
         course: courseName,
         batch: assignedBatch.id,
         batchId: assignedBatch.id,
@@ -920,13 +990,18 @@ export default function AdminDashboard({
 
   function addStudent(e) {
     e.preventDefault();
+    setProfilePhotoError("");
     if (!studentForm.name.trim() || !studentForm.phone.trim()) return;
+    if (!studentForm.gender) {
+      setStudentFormError("Choose the student's gender so only the matching session can be assigned.");
+      return;
+    }
     const studentCourse = getCourseRecord(studentForm.course, courses);
     if (studentCourse && (!studentCourse.available || studentCourse.enrolled >= studentCourse.seats)) {
       setStudentFormError(`${studentCourse.name} has reached its seat limit or is closed. Update its seat limit or reopen admissions first.`);
       return;
     }
-    const assignedBatch = batches.find((batch) => batch.id === studentForm.batch);
+    const assignedBatch = batches.find((batch) => batch.id === studentForm.batch && batchMatchesGender(batch, studentForm.gender, sessions));
     if (!assignedBatch) {
       setStudentFormError("Create and select a batch before adding a student.");
       return;
@@ -959,6 +1034,8 @@ export default function AdminDashboard({
       name: "",
       father: "",
       phone: "",
+      gender: "",
+      photoDataUrl: "",
       course: "Basic Computer",
       batch: "",
       qualification: "Matric",
@@ -970,7 +1047,9 @@ export default function AdminDashboard({
 
   function addTeacher(e) {
     e.preventDefault();
+    setProfilePhotoError("");
     if (!teacherForm.name.trim() || !teacherForm.phone.trim()) return;
+    const notificationEmail = teacherForm.email.trim();
 
     const nextTeachers = [
       ...teachers,
@@ -986,6 +1065,8 @@ export default function AdminDashboard({
       name: "",
       email: "",
       phone: "",
+      gender: "",
+      photoDataUrl: "",
       role: "Instructor",
       course: "Basic Computer",
       batch: "",
@@ -998,6 +1079,9 @@ export default function AdminDashboard({
     });
     setModal(null);
     setActiveTab("teachers");
+    if (notificationEmail) {
+      setActionNotice({ type: "success", message: `Teacher profile added. Email contact on file: ${notificationEmail}.` });
+    }
   }
 
   function saveTeacherReview(event) {
@@ -1221,7 +1305,7 @@ export default function AdminDashboard({
         return;
       }
       nextStudents = students.map((student) => String(student.id) === String(request.studentId)
-        ? { ...student, father: request.requestedFather, phone: request.requestedPhone }
+        ? { ...student, father: request.requestedFather, phone: request.requestedPhone, ...(request.requestedPhotoDataUrl ? { photoDataUrl: request.requestedPhotoDataUrl } : {}) }
         : student);
       setStudents(nextStudents);
     }
@@ -1460,9 +1544,7 @@ export default function AdminDashboard({
                       className="flex flex-col gap-3 rounded-2xl border border-slate-100 p-4 transition hover:border-cyan-200 hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#082B59] text-sm font-black text-white">
-                          {admission.name.split(" ").map((x) => x[0]).join("").slice(0, 2)}
-                        </div>
+                        <PersonAvatar photo={admission.photoDataUrl} gender={admission.gender} name={admission.name} className="h-12 w-12" />
                         <div className="min-w-0">
                           <p className="truncate font-bold text-slate-800">
                             {admission.name}
@@ -1475,15 +1557,13 @@ export default function AdminDashboard({
                             {admission.phone} · {admission.qualification || "Qualification pending"}
                           </p>
                           <p className="mt-1 text-[11px] text-slate-400">Applied {admission.date || "Date not recorded"}</p>
+                          {admission.readinessPercent != null && <p className="mt-1 text-[11px] font-bold text-cyan-800">{admission.readinessStatus} · {admission.readinessPercent}% ready{admission.prerequisiteCourse ? ` · Suggested: ${admission.prerequisiteCourse}` : ""}</p>}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge status={admission.status} />
                         <button
-                          onClick={() => {
-                            setSelectedAdmission(admission);
-                            setModal("admission");
-                          }}
+                          onClick={() => openAdmissionDetails(admission)}
                           className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-cyan-300 hover:text-cyan-700"
                         >
                           Inspect Details
@@ -1701,8 +1781,13 @@ export default function AdminDashboard({
                     {filteredStudents.map((student) => (
                       <tr key={student.id} className="transition hover:bg-slate-50/80">
                         <td className="px-5 py-4">
-                          <p className="font-bold text-slate-800">{student.name}</p>
-                          <p className="mt-1 text-xs text-slate-400">{student.id} · {student.phone}</p>
+                          <div className="flex items-center gap-3">
+                            <PersonAvatar photo={student.photoDataUrl} gender={student.gender} name={student.name} className="h-11 w-11" />
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800">{student.name}</p>
+                              <p className="mt-1 text-xs text-slate-400">{student.id} · {student.phone}</p>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-5 py-4">
                           <p className="text-sm font-semibold">{student.course}</p>
@@ -1747,9 +1832,12 @@ export default function AdminDashboard({
               {filteredStudents.map((student) => (
                 <div key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-black text-slate-800">{student.name}</p>
-                      <p className="mt-1 text-xs text-slate-400">{student.id}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <PersonAvatar photo={student.photoDataUrl} gender={student.gender} name={student.name} className="h-12 w-12" />
+                      <div className="min-w-0">
+                        <p className="font-black text-slate-800">{student.name}</p>
+                        <p className="mt-1 text-xs text-slate-400">{student.id}</p>
+                      </div>
                     </div>
                     <StatusBadge status={student.feeStatus} />
                   </div>
@@ -1981,9 +2069,7 @@ export default function AdminDashboard({
                   {teachers.map((teacher) => (
                     <div key={teacher.id} className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm">
                       <div className="flex items-center gap-3">
-                        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#082B59] text-lg font-black text-white">
-                          {teacher.name.split(" ").map((x) => x[0]).join("").slice(0, 2)}
-                        </div>
+                        <PersonAvatar photo={teacher.photoDataUrl} gender={teacher.gender} name={teacher.name} className="h-14 w-14" />
                         <div>
                           <h3 className="font-black text-[#082B59]">{teacher.name}</h3>
                           <p className="text-xs text-slate-400">{teacher.id} · Teacher</p>
@@ -2074,9 +2160,7 @@ export default function AdminDashboard({
                   <article key={teacher.id} className="flex min-w-0 flex-col rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#F5B91B]/50 hover:shadow-lg">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#082B59] text-sm font-black text-white">
-                          {(teacher.name || "T").split(" ").map((part) => part[0]).join("").slice(0, 2)}
-                        </div>
+                        <PersonAvatar photo={teacher.photoDataUrl} gender={teacher.gender} name={teacher.name || "Faculty"} className="h-14 w-14" />
                         <div className="min-w-0">
                           <h3 className="truncate font-black text-[#082B59]">{teacher.name}</h3>
                           <p className="mt-0.5 text-xs text-slate-500">{teacher.role || "Instructor"} · {teacher.id}</p>
@@ -2250,9 +2334,7 @@ export default function AdminDashboard({
           wide
         >
           <div className="mb-5 flex items-center gap-4 rounded-2xl bg-[#082B59] p-5 text-white">
-            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-white/15 text-xl font-black">
-              {selectedStudent.name.split(" ").map((x) => x[0]).join("").slice(0, 2)}
-            </div>
+            <PersonAvatar photo={selectedStudent.photoDataUrl} gender={selectedStudent.gender} name={selectedStudent.name} className="h-16 w-16" />
             <div>
               <h3 className="text-xl font-black">{selectedStudent.name}</h3>
               <p className="mt-1 text-xs text-blue-200">{selectedStudent.course} · {selectedStudent.batch}</p>
@@ -2380,9 +2462,7 @@ export default function AdminDashboard({
           onClose={() => setModal(null)}
         >
           <div className="mb-5 flex items-center gap-3 rounded-2xl bg-slate-50 p-4">
-            <div className="grid h-12 w-12 place-items-center rounded-xl bg-[#082B59] font-black text-white">
-              {selectedAdmission.name.slice(0, 1)}
-            </div>
+            <PersonAvatar photo={selectedAdmission.photoDataUrl} gender={selectedAdmission.gender} name={selectedAdmission.name} className="h-14 w-14" />
             <div>
               <p className="font-black text-slate-800">{selectedAdmission.name}</p>
               <p className="text-xs text-slate-500">{selectedAdmission.course}</p>
@@ -2402,6 +2482,15 @@ export default function AdminDashboard({
             <InfoCell label="Application date" value={selectedAdmission.date} />
             <InfoCell label="Submitted at" value={selectedAdmission.submittedAtLabel || selectedAdmission.submittedAt} />
             <InfoCell label="Current status" value={selectedAdmission.status} />
+            <InfoCell label="Gender" value={selectedAdmission.gender || "Not specified"} />
+            <InfoCell label="Readiness" value={selectedAdmission.readinessStatus ? `${selectedAdmission.readinessStatus} · ${selectedAdmission.readinessPercent ?? 0}% able` : "Not assessed"} />
+            {selectedAdmission.prerequisiteCourse && <InfoCell label="Suggested prerequisite" value={selectedAdmission.prerequisiteCourse} />}
+          </div>
+          <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <label className="block text-xs font-black text-slate-700" htmlFor="admission-recommendation">Recommendation for the applicant</label>
+            <p className="mt-1 text-xs leading-5 text-slate-600">For example: complete Basic Computer first, then apply for Web Development.</p>
+            <textarea id="admission-recommendation" rows={3} value={admissionRecommendation} onChange={(event) => setAdmissionRecommendation(event.target.value)} className={`${inputClass} mt-2 resize-y`} placeholder="Optional course preparation recommendation" />
+            <button type="button" onClick={saveAdmissionRecommendation} className="mt-3 min-h-11 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-black text-[#082B59] transition hover:bg-amber-100">Save Recommendation</button>
           </div>
           <div className="mt-6">
             <p className="mb-3 text-xs font-black uppercase tracking-wider text-slate-400">Update application status</p>
@@ -2534,16 +2623,31 @@ export default function AdminDashboard({
             <Field label="Phone number">
               <input className={inputClass} value={studentForm.phone} onChange={(e) => setStudentForm((v) => ({ ...v, phone: e.target.value }))} required placeholder="03XXXXXXXXX" />
             </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Gender">
+                <select className={inputClass} value={studentForm.gender} onChange={(e) => updateStudentGender(e.target.value)} required>
+                  <option value="">Choose gender</option><option value="Male">Male</option><option value="Female">Female</option>
+                </select>
+              </Field>
+              <div>
+                <span className="mb-1.5 block text-xs font-bold text-slate-600">Student photo (optional)</span>
+                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <PersonAvatar photo={studentForm.photoDataUrl} gender={studentForm.gender} name={studentForm.name || "Student"} className="h-11 w-11" />
+                  <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59] hover:border-cyan-300">Choose photo<input type="file" accept="image/*" onChange={(event) => selectProfilePhoto(event, setStudentForm)} className="sr-only" /></label>
+                </div>
+              </div>
+            </div>
+            {profilePhotoError && <p role="alert" className="text-xs font-semibold text-rose-700">{profilePhotoError}</p>}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Course">
-                <select className={inputClass} value={studentForm.course} onChange={(e) => { setStudentForm((v) => ({ ...v, course: e.target.value })); setStudentFormError(""); }}>
+                <select className={inputClass} value={studentForm.course} onChange={(e) => updateStudentCourse(e.target.value)}>
                   {courses.map((c) => <option key={c.id}>{c.name}</option>)}
                 </select>
               </Field>
               <Field label="Batch">
                 <select className={inputClass} value={studentForm.batch} onChange={(e) => { setStudentForm((v) => ({ ...v, batch: e.target.value })); setStudentFormError(""); }}>
-                  {!batches.length && <option value="">Create a batch first</option>}
-                  {batches.map((b) => <option key={b.id} value={b.id}>{b.id}</option>)}
+                  {!eligibleStudentBatches.length && <option value="">Choose gender and create a matching course/session batch</option>}
+                  {eligibleStudentBatches.map((b) => <option key={b.id} value={b.id}>{b.id} · {b.sessionName}</option>)}
                 </select>
               </Field>
               <Field label="Qualification">
@@ -2580,6 +2684,17 @@ export default function AdminDashboard({
               <Field label="Phone / contact">
                 <input className={inputClass} value={teacherForm.phone} onChange={(e) => setTeacherForm((v) => ({ ...v, phone: e.target.value }))} required placeholder="03XXXXXXXXX" />
               </Field>
+              <Field label="Gender (for profile avatar)">
+                <select className={inputClass} value={teacherForm.gender} onChange={(e) => setTeacherForm((v) => ({ ...v, gender: e.target.value }))}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select>
+              </Field>
+              <div>
+                <span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span>
+                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <PersonAvatar photo={teacherForm.photoDataUrl} gender={teacherForm.gender} name={teacherForm.name || "Faculty"} className="h-11 w-11" />
+                  <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59] hover:border-cyan-300">Choose photo<input type="file" accept="image/*" onChange={(event) => selectProfilePhoto(event, setTeacherForm)} className="sr-only" /></label>
+                </div>
+              </div>
+              {profilePhotoError && <p role="alert" className="text-xs font-semibold text-rose-700 sm:col-span-2">{profilePhotoError}</p>}
               <Field label="Email (optional, for faculty profile matching)">
                 <input type="email" className={inputClass} value={teacherForm.email} onChange={(e) => setTeacherForm((v) => ({ ...v, email: e.target.value }))} placeholder="teacher@example.com" />
               </Field>
@@ -2634,6 +2749,17 @@ export default function AdminDashboard({
               <Field label="Phone / contact">
                 <input className={inputClass} value={teacherReviewForm.phone} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, phone: e.target.value }))} required />
               </Field>
+              <Field label="Gender (for profile avatar)">
+                <select className={inputClass} value={teacherReviewForm.gender} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, gender: e.target.value }))}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select>
+              </Field>
+              <div>
+                <span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span>
+                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <PersonAvatar photo={teacherReviewForm.photoDataUrl} gender={teacherReviewForm.gender} name={teacherReviewForm.name || "Faculty"} className="h-11 w-11" />
+                  <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59] hover:border-cyan-300">Change photo<input type="file" accept="image/*" onChange={(event) => selectProfilePhoto(event, setTeacherReviewForm)} className="sr-only" /></label>
+                </div>
+              </div>
+              {profilePhotoError && <p role="alert" className="text-xs font-semibold text-rose-700 sm:col-span-2">{profilePhotoError}</p>}
               <Field label="Email (optional)">
                 <input type="email" className={inputClass} value={teacherReviewForm.email} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, email: e.target.value }))} />
               </Field>
@@ -2830,6 +2956,17 @@ export default function AdminDashboard({
           </form>
         </Modal>
       )}
+      <RoleAssistant
+        role="admin"
+        className="!z-40"
+        context={{
+          courses: courses.map((course) => ({ name: course.name, fee: course.fee, seats: course.seats })),
+          sessions,
+          students: students.length,
+          teachers: teachers.length,
+          admissions: admissions.length,
+        }}
+      />
     </div>
   );
 }

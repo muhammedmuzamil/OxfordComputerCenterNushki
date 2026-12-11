@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
 import PortalIcon from "../components/PortalIcon";
-import { createProfileEditRequest, getCourseFee, loadAdminData, subscribeAdminData } from "../lib/admissionsStore";
+import PersonAvatar from "../components/PersonAvatar";
+import ReadinessCheck from "../components/ReadinessCheck";
+import RoleAssistant from "../components/RoleAssistant";
+import { compressProfileImage } from "../lib/media";
+import { sessionMatchesGender } from "../lib/sessionAudience";
+import { calculateReadiness } from "../lib/readiness";
+import { createAdmissionRequest, createProfileEditRequest, DEFAULT_ACADEMY_COURSES, DEFAULT_ACADEMY_SESSIONS, getCourseFee, loadAdminData, subscribeAdminData } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
 const STATUS_LIST = ["Present", "Absent", "Late", "Excused"];
@@ -133,8 +139,15 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
   const [logoFailed, setLogoFailed] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [printMode, setPrintMode] = useState("");
-  const [profileEditForm, setProfileEditForm] = useState({ father: "", phone: "", reason: "" });
+  const [profileEditForm, setProfileEditForm] = useState({ father: "", phone: "", reason: "", photoDataUrl: "" });
   const [profileMessage, setProfileMessage] = useState("");
+  const [profilePhotoError, setProfilePhotoError] = useState("");
+  const [admissionForm, setAdmissionForm] = useState({ name: "", father: "", phone: "", gender: "", course: "", sessionId: "", qualification: "", notes: "", photoDataUrl: "" });
+  const [readinessAnswers, setReadinessAnswers] = useState({});
+  const [admissionError, setAdmissionError] = useState("");
+  const [admissionMessage, setAdmissionMessage] = useState("");
+  const [admissionPhotoError, setAdmissionPhotoError] = useState("");
+  const [admissionSubmitting, setAdmissionSubmitting] = useState(false);
   const [todayLabel] = useState(() => {
     const now = new Date();
     const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
@@ -186,9 +199,14 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     ? []
     : (data.admissions || []).filter((item) => normalize(item.name) === identityName);
   const latestAdmission = directAdmissions[0] || (namedAdmissions.length === 1 ? namedAdmissions[0] : null);
+  const mayApply = !latestAdmission || ["Rejected", "Revoked"].includes(latestAdmission.status);
   const studentId = studentRecord?.id || profile?.student_id || metadata.student_id || "Pending enrollment";
-  const courses = data.courses || [];
+  const courses = data.courses?.length ? data.courses : DEFAULT_ACADEMY_COURSES;
   const batches = data.batches || [];
+  const applicationSessions = data.sessions?.length ? data.sessions : DEFAULT_ACADEMY_SESSIONS;
+  const applicationCourses = courses.length ? courses : DEFAULT_ACADEMY_COURSES;
+  const applicationReadiness = calculateReadiness(readinessAnswers, admissionForm.course);
+  const matchingApplicationSessions = applicationSessions.filter((session) => sessionMatchesGender(session, admissionForm.gender));
   const teachers = data.teachers || [];
   const attendanceRecords = data.attendanceRecords || {};
   const syllabusProgress = data.syllabusProgress || {};
@@ -291,15 +309,112 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
   ].join(" ")).includes(query);
   const activeUpdates = updates.filter((item) => !item.archived);
 
+  function openAdmissionApplication() {
+    const suggestedCourse = latestAdmission?.course || applicationCourses[0]?.name || "Basic Computer";
+    setAdmissionForm({
+      name: studentRecord?.name || studentName,
+      father: studentRecord?.father || latestAdmission?.father || "",
+      phone: studentRecord?.phone || latestAdmission?.phone || "",
+      gender: studentRecord?.gender || latestAdmission?.gender || "",
+      course: suggestedCourse,
+      sessionId: "",
+      qualification: studentRecord?.qualification || latestAdmission?.qualification || "",
+      notes: "",
+      photoDataUrl: studentRecord?.photoDataUrl || latestAdmission?.photoDataUrl || "",
+    });
+    setReadinessAnswers({});
+    setAdmissionError("");
+    setAdmissionPhotoError("");
+    setDialog({ type: "apply" });
+  }
+
+  function changeApplicationGender(event) {
+    const gender = event.target.value;
+    const firstMatchingSession = applicationSessions.find((session) => sessionMatchesGender(session, gender));
+    setAdmissionForm((current) => ({ ...current, gender, sessionId: firstMatchingSession?.id || "" }));
+  }
+
+  async function changeApplicationPhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setAdmissionPhotoError("");
+    try {
+      const photoDataUrl = await compressProfileImage(file);
+      setAdmissionForm((current) => ({ ...current, photoDataUrl }));
+    } catch (error) {
+      setAdmissionPhotoError(error.message || "The selected photo could not be processed.");
+    }
+  }
+
+  async function submitAdmissionApplication(event) {
+    event.preventDefault();
+    if (admissionSubmitting) return;
+    const selectedSession = matchingApplicationSessions.find((session) => session.id === admissionForm.sessionId);
+    if (!admissionForm.gender || !selectedSession) {
+      setAdmissionError("Choose a gender and a session for that gender before submitting.");
+      return;
+    }
+    if (applicationReadiness.readinessPercent === null) {
+      setAdmissionError("Complete the three readiness questions before submitting.");
+      return;
+    }
+    setAdmissionSubmitting(true);
+    setAdmissionError("");
+    try {
+      const result = createAdmissionRequest({
+        name: admissionForm.name.trim(),
+        father: admissionForm.father.trim(),
+        email: studentEmail === "Email not provided" ? "" : studentEmail.trim().toLowerCase(),
+        userId: user?.id || "",
+        phone: admissionForm.phone.trim(),
+        gender: admissionForm.gender,
+        photoDataUrl: admissionForm.photoDataUrl,
+        course: admissionForm.course,
+        fee: getCourseFee(admissionForm.course, courses),
+        qualification: admissionForm.qualification.trim(),
+        notes: admissionForm.notes.trim(),
+        sessionId: selectedSession.id,
+        batch: selectedSession.name,
+        preferredBatch: selectedSession.name,
+        ...applicationReadiness,
+        readinessAnswers,
+      });
+      setAdmissionMessage(`Application ${result.request.id} has been saved and submitted for review.`);
+      setDialog(null);
+      void result.syncPromise.then((sync) => {
+        if (sync.synced) setAdmissionMessage(`Application ${result.request.id} has been synchronized with the academy.`);
+      });
+    } catch (error) {
+      setAdmissionError(error.message || "The application could not be submitted. Please try again.");
+    } finally {
+      setAdmissionSubmitting(false);
+    }
+  }
+
   function printStudent(mode) {
     setPrintMode(mode);
   }
 
   function openProfileEdit() {
     if (!studentRecord) return;
-    setProfileEditForm({ father: studentRecord.father || "", phone: studentRecord.phone || "", reason: "" });
+    setProfileEditForm({ father: studentRecord.father || "", phone: studentRecord.phone || "", reason: "", photoDataUrl: studentRecord.photoDataUrl || "" });
     setProfileMessage("");
+    setProfilePhotoError("");
     setDialog({ type: "profileEdit" });
+  }
+
+  async function changeProfilePhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setProfilePhotoError("");
+    try {
+      const photoDataUrl = await compressProfileImage(file);
+      setProfileEditForm((current) => ({ ...current, photoDataUrl }));
+    } catch (error) {
+      setProfilePhotoError(error.message || "The selected photo could not be processed.");
+    }
   }
 
   function submitProfileEdit(event) {
@@ -318,6 +433,8 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
       currentPhone: studentRecord.phone || "",
       requestedFather: profileEditForm.father.trim(),
       requestedPhone: profileEditForm.phone.trim(),
+      currentPhotoDataUrl: studentRecord.photoDataUrl || "",
+      requestedPhotoDataUrl: profileEditForm.photoDataUrl,
       reason: profileEditForm.reason.trim(),
     });
     setProfileMessage(result.duplicate
@@ -344,7 +461,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         <section className="no-print student-enter mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div className="min-w-0">
             <p className="mb-2 text-[10px] font-black uppercase tracking-[.22em] text-cyan-700">Oxford Academy · Student Learning Portal</p>
-            <h1 className="break-words text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">Welcome, {studentName}</h1>
+            <div className="flex items-center gap-4"><PersonAvatar photo={studentRecord?.photoDataUrl || latestAdmission?.photoDataUrl} gender={studentRecord?.gender || latestAdmission?.gender} name={studentName} className="h-16 w-16 sm:h-[72px] sm:w-[72px]" /><h1 className="min-w-0 break-words text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">Welcome, {studentName}</h1></div>
             <p className="mt-2 break-words text-sm text-slate-500">Student ID: {studentId} · {studentEmail}</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -368,6 +485,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
             <Metric label="Active Assignments / Notices" value={activeUpdates.length} detail="From faculty and academy administration" mark="updates" tone="slate" />
           </div>
               {!studentRecord && <div className="no-print rounded-[22px] border border-[#F5B91B]/50 bg-amber-50 p-5 sm:p-6" role="status"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F5B91B]/25 font-black text-[#082B59]">i</span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-black text-[#082B59]">{latestAdmission?.status === "Approved" ? "Enrollment is being linked" : "Enrollment is awaiting confirmation"}</h2>{latestAdmission && <Badge value={latestAdmission.status} />}</div><p className="mt-1 text-sm leading-6 text-slate-600">{latestAdmission ? "Application " + latestAdmission.id + " for " + latestAdmission.course + (latestAdmission.preferredBatch || latestAdmission.batch ? " · " + (latestAdmission.preferredBatch || latestAdmission.batch) + " session" : "") + " is " + String(latestAdmission.status || "Pending").toLowerCase() + ". Your student record, attendance, and Rs. " + pendingAdmissionFee.toLocaleString() + " fee account will appear when enrollment is linked." : "Your account is signed in, but there is not yet an approved student record linked to it. Once the academy approves your admission, your course, batch, attendance, and fee information will appear here automatically."}</p></div></div></div>}
+          {!studentRecord && <div className="no-print flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0">{latestAdmission?.recommendation && <p className="text-sm leading-6 text-slate-700"><strong className="text-[#082B59]">Academy recommendation:</strong> {latestAdmission.recommendation}</p>}{admissionMessage && <p role="status" className="text-sm font-semibold text-emerald-700">{admissionMessage}</p>}</div><button type="button" onClick={openAdmissionApplication} disabled={!mayApply} className={PRIMARY_BUTTON + " disabled:cursor-not-allowed disabled:opacity-50"}>{mayApply ? "Apply for a Course" : latestAdmission?.status === "Approved" ? "Approval in Progress" : "Application Under Review"}</button></div>}
           <div className="grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
             <Panel className="no-print">
               <Heading eyebrow="Academic & fee snapshot" title="My Enrollment" description="Your enrollment details update from the academy register." />
@@ -437,6 +555,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
           {profileMessage && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{profileMessage}</p>}
           {!studentRecord ? <Empty title="Profile details are pending" message="Your student profile becomes available after an administrator approves and links your admission." /> : <div className="grid gap-6 xl:grid-cols-[.9fr_1.1fr]">
             <Panel>
+              <div className="mb-4 flex items-center gap-4"><PersonAvatar photo={studentRecord.photoDataUrl} gender={studentRecord.gender} name={studentName} className="h-16 w-16" /><div><h3 className="font-black text-[#082B59]">{studentName}</h3><p className="mt-1 text-xs text-slate-500">{studentRecord.gender || "Gender not recorded"}</p></div></div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Tile label="Student name" value={studentName} />
                 <Tile label="Student ID" value={studentId} />
@@ -455,6 +574,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         </section>}
 
         <PortalDashboardFooter portalLabel="Student Learning Portal" />
+        <RoleAssistant role="student" className="!z-40" context={{ courses: studentCourseNames.map((name) => ({ name })), feeStatus, admissionStatus: latestAdmission?.status, recommendation: latestAdmission?.recommendation, attendanceSummary: markedAttendance ? `${attendanceCounts.Present || 0} present, ${attendanceCounts.Absent || 0} absent, ${attendanceCounts.Late || 0} late, ${attendanceCounts.Excused || 0} excused (${attendanceRate}% attendance).` : "No attendance sessions have been recorded for your account yet.", activeUpdates: activeUpdates.map((item) => item.title) }} />
 
         <section className="student-report-area hidden bg-white p-8 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Student Academic Summary · {todayLabel}</p><p className="mt-1">{MOTTO}</p></header>
@@ -488,12 +608,36 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><Tile label="Target" value={dialog.item.targetName} /><Tile label={dialog.item.dueDate ? "Due date" : "Posted"} value={formatDate(dialog.item.dueDate || dialog.item.date)} /></div>
       </Modal>}
 
+      {dialog?.type === "apply" && <Modal title="Apply for a Course" onClose={() => setDialog(null)}>
+        <p className="mb-4 text-sm leading-6 text-slate-600">Your request will be sent to academy administration. Enrollment appears in your portal after approval.</p>
+        <form onSubmit={submitAdmissionApplication} className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-bold text-slate-600">Student name<input required value={admissionForm.name} onChange={(event) => setAdmissionForm((current) => ({ ...current, name: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+            <label className="block text-xs font-bold text-slate-600">Father / guardian<input required value={admissionForm.father} onChange={(event) => setAdmissionForm((current) => ({ ...current, father: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+            <label className="block text-xs font-bold text-slate-600">Phone / contact<input required type="tel" value={admissionForm.phone} onChange={(event) => setAdmissionForm((current) => ({ ...current, phone: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+            <label className="block text-xs font-bold text-slate-600">Gender<select required value={admissionForm.gender} onChange={changeApplicationGender} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400"><option value="">Choose gender</option><option value="Male">Male</option><option value="Female">Female</option></select></label>
+            <label className="block text-xs font-bold text-slate-600">Course<select required value={admissionForm.course} onChange={(event) => { setAdmissionForm((current) => ({ ...current, course: event.target.value })); setReadinessAnswers({}); }} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400">{applicationCourses.map((course) => <option key={course.id || course.name} value={course.name}>{course.name}</option>)}</select></label>
+            <label className="block text-xs font-bold text-slate-600">Session<select required value={admissionForm.sessionId} onChange={(event) => setAdmissionForm((current) => ({ ...current, sessionId: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400"><option value="">Choose matching session</option>{matchingApplicationSessions.map((session) => <option key={session.id} value={session.id}>{session.name} · {session.time}</option>)}</select></label>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"><PersonAvatar photo={admissionForm.photoDataUrl} gender={admissionForm.gender} name={admissionForm.name || "Student"} className="h-12 w-12" /><label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59]">Choose profile photo<input type="file" accept="image/*" onChange={changeApplicationPhoto} className="sr-only" /></label><span className="text-xs text-slate-500">Optional · resized before saving</span></div>
+          {admissionPhotoError && <p role="alert" className="text-xs font-semibold text-rose-700">{admissionPhotoError}</p>}
+          <ReadinessCheck course={admissionForm.course} answers={readinessAnswers} onChange={(question, value) => setReadinessAnswers((current) => ({ ...current, [question]: value }))} />
+          <label className="block text-xs font-bold text-slate-600">Qualification / note (optional)<textarea rows={2} value={admissionForm.qualification} onChange={(event) => setAdmissionForm((current) => ({ ...current, qualification: event.target.value }))} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+          <label className="block text-xs font-bold text-slate-600">Additional details (optional)<textarea rows={2} value={admissionForm.notes} onChange={(event) => setAdmissionForm((current) => ({ ...current, notes: event.target.value }))} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-bold text-[#082B59]">Course fee: Rs. {getCourseFee(admissionForm.course, courses).toLocaleString()}</p>
+          {admissionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{admissionError}</p>}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setDialog(null)} className={SECONDARY_BUTTON}>Cancel</button><button type="submit" disabled={admissionSubmitting} className={PRIMARY_BUTTON + " disabled:cursor-wait disabled:opacity-60"}>{admissionSubmitting ? "Submitting…" : "Submit Application"}</button></div>
+        </form>
+      </Modal>}
+
       {dialog?.type === "profileEdit" && studentRecord && <Modal title="Request a Profile Update" onClose={() => setDialog(null)}>
         <p className="mb-4 text-sm leading-6 text-slate-600">Submit the corrected guardian and contact details below. The academy office will review the request before changing your student record.</p>
         {profileMessage && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{profileMessage}</p>}
         <form onSubmit={submitProfileEdit} className="space-y-4">
           <label className="block text-xs font-bold text-slate-600">Father / guardian name<input required value={profileEditForm.father} onChange={(event) => setProfileEditForm((current) => ({ ...current, father: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
           <label className="block text-xs font-bold text-slate-600">Phone / contact number<input required type="tel" value={profileEditForm.phone} onChange={(event) => setProfileEditForm((current) => ({ ...current, phone: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"><PersonAvatar photo={profileEditForm.photoDataUrl} gender={studentRecord.gender} name={studentName} className="h-12 w-12" /><label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59]">Change photo<input type="file" accept="image/*" onChange={changeProfilePhoto} className="sr-only" /></label><span className="text-xs text-slate-500">Optional · resized before saving</span></div>
+          {profilePhotoError && <p role="alert" className="text-xs font-semibold text-rose-700">{profilePhotoError}</p>}
           <label className="block text-xs font-bold text-slate-600">Note for the office <textarea rows={3} value={profileEditForm.reason} onChange={(event) => setProfileEditForm((current) => ({ ...current, reason: event.target.value }))} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Optional context for this correction" /></label>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setDialog(null)} className={SECONDARY_BUTTON}>Cancel</button><button type="submit" className={PRIMARY_BUTTON}>Send for Review</button></div>
         </form>
