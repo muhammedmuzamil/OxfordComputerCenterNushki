@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import academyLogo from "../assets/oxford-logo.png";
+import academyLogo from "../assets/oxford-crest-transparent.png";
 import developerPortrait from "../assets/dev image .jpg";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
 import PortalIcon from "../components/PortalIcon";
@@ -13,7 +13,7 @@ import { sessionMatchesGender } from "../lib/sessionAudience";
 import { calculateReadiness, createReadinessQuestions } from "../lib/readiness";
 import { validateAdmissionDetails, validateProfileContact } from "../lib/admissionValidation";
 import { safeApplicationErrorMessage } from "../lib/safeErrors";
-import { createAdmissionRequest, createProfileEditRequest, DEFAULT_ACADEMY_COURSES, DEFAULT_ACADEMY_SESSIONS, getCourseFee, loadAdminData, subscribeAdminData } from "../lib/admissionsStore";
+import { createAdmissionRequest, createProfileEditRequest, DEFAULT_ACADEMY_COURSES, DEFAULT_ACADEMY_SESSIONS, getCourseFee, loadAdminData, subscribeAdminData, updateOwnProfilePhoto } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
 const STATUS_LIST = ["Present", "Absent", "Late", "Excused"];
@@ -153,6 +153,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
   const [printMode, setPrintMode] = useState("");
   const [profileEditForm, setProfileEditForm] = useState({ father: "", phone: "", reason: "", photoDataUrl: "", avatarStyle: "" });
   const [profileMessage, setProfileMessage] = useState("");
+  const [profilePhotoMessage, setProfilePhotoMessage] = useState("");
   const [profilePhotoError, setProfilePhotoError] = useState("");
   const [admissionForm, setAdmissionForm] = useState({ name: "", father: "", phone: "", email: "", dob: "", gender: "", course: "", sessionId: "", qualification: "", notes: "", photoDataUrl: "", avatarStyle: "" });
   const [readinessAnswers, setReadinessAnswers] = useState({});
@@ -436,8 +437,40 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     if (!studentRecord) return;
     setProfileEditForm({ father: studentRecord.father || "", phone: studentRecord.phone || "", reason: "", photoDataUrl: studentRecord.photoDataUrl || "", avatarStyle: studentRecord.avatarStyle || "" });
     setProfileMessage("");
+    setProfilePhotoMessage("");
     setProfilePhotoError("");
     setDialog({ type: "profileEdit" });
+  }
+
+  async function saveStudentProfilePhoto(photoDataUrl, avatarStyle) {
+    if (!studentRecord || !user?.id) {
+      setProfilePhotoError("A linked student account is required to save a profile photo.");
+      return;
+    }
+    setProfilePhotoError("");
+    setProfilePhotoMessage("");
+    const result = await updateOwnProfilePhoto({
+      role: "student",
+      userId: user.id,
+      email: user.email || profile?.email || studentRecord.email,
+      name: studentRecord.name || studentName,
+      photoDataUrl,
+      avatarStyle,
+    });
+    if (result.error) {
+      setProfilePhotoError(result.error);
+      return;
+    }
+    setProfilePhotoMessage(result.synced
+      ? "Profile photo updated and synchronized."
+      : result.persisted
+        ? "Profile photo updated on this device. Remote sync is unavailable until the profile-photo migration is applied."
+        : "Profile photo updated for this session; browser storage is unavailable.");
+  }
+
+  async function chooseStudentProfileAvatar(avatarStyle) {
+    setProfileEditForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }));
+    await saveStudentProfilePhoto("", avatarStyle);
   }
 
   async function changeProfilePhoto(file) {
@@ -446,6 +479,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     try {
       const photoDataUrl = await compressProfileImage(file);
       setProfileEditForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
+      await saveStudentProfilePhoto(photoDataUrl, "");
     } catch {
       setProfilePhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     }
@@ -474,9 +508,9 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
       requestedPhone: profileEditForm.phone.trim(),
       currentGender: studentRecord.gender || "",
       currentPhotoDataUrl: studentRecord.photoDataUrl || "",
-      requestedPhotoDataUrl: profileEditForm.photoDataUrl,
+      requestedPhotoDataUrl: "",
       currentAvatarStyle: studentRecord.avatarStyle || "",
-      requestedAvatarStyle: profileEditForm.avatarStyle,
+      requestedAvatarStyle: "",
       reason: profileEditForm.reason.trim(),
     });
     setProfileMessage(result.duplicate
@@ -625,7 +659,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
             eyebrow="Student details"
             title="My Profile"
             description="Review the contact details linked to your student record and request a correction from the academy office."
-            action={<button type="button" onClick={openProfileEdit} disabled={!studentRecord || Boolean(pendingProfileRequest)} className={PRIMARY_BUTTON + " disabled:cursor-not-allowed disabled:opacity-50"}>{pendingProfileRequest ? "Request Under Review" : "Request an Update"}</button>}
+            action={<button type="button" onClick={openProfileEdit} disabled={!studentRecord} className={PRIMARY_BUTTON + " disabled:cursor-not-allowed disabled:opacity-50"}>Edit Profile</button>}
           />
           {profileMessage && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{profileMessage}</p>}
           {!studentRecord ? <Empty title="Profile details are pending" message="Your student profile becomes available after an administrator approves and links your admission." /> : <div className="grid gap-6 xl:grid-cols-[.9fr_1.1fr]">
@@ -659,7 +693,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         </section>
 
         {printMode === "receipt" && studentRecord && <section className="student-receipt-area hidden bg-white p-8 text-slate-900">
-          <header className="flex items-center gap-4 border-b-2 border-[#F5B91B] pb-5"><div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl border border-slate-200 p-2">{logoFailed ? <span className="font-black text-[#082B59]">OA</span> : <img src={academyLogo} alt="Oxford Academy crest" className="h-full w-full object-contain" onError={() => setLogoFailed(true)} />}</div><div><h1 className="text-xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1 text-sm">{MOTTO}</p><p className="mt-1 text-xs">Official Student Fee {feeStatus === "Paid" ? "Receipt" : "Statement"}</p></div></header>
+          <header className="flex items-center gap-4 border-b-2 border-[#F5B91B] pb-5"><div className="grid h-20 w-20 shrink-0 place-items-center sm:h-24 sm:w-24">{logoFailed ? <span className="font-black text-[#082B59]">OA</span> : <img src={academyLogo} alt="Oxford Academy crest" className="h-full w-full object-contain drop-shadow-md" onError={() => setLogoFailed(true)} />}</div><div><h1 className="text-xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1 text-sm">{MOTTO}</p><p className="mt-1 text-xs">Official Student Fee {feeStatus === "Paid" ? "Receipt" : "Statement"}</p></div></header>
           <h2 className="mt-6 text-2xl font-black">{feeStatus === "Paid" ? "Fee Receipt" : "Fee Statement"}</h2>
           <div className="mt-5 grid grid-cols-2 gap-3">{[
             ["Receipt reference", latestPayment?.id || (feeStatus === "Due" ? "No payment receipt issued" : "Payment reference unavailable")],
@@ -707,15 +741,17 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         </form>
       </Modal>}
 
-      {dialog?.type === "profileEdit" && studentRecord && <Modal title="Request a Profile Update" onClose={() => setDialog(null)}>
-        <p className="mb-4 text-sm leading-6 text-slate-600">Submit the corrected guardian and contact details below. The academy office will review the request before changing your student record.</p>
+      {dialog?.type === "profileEdit" && studentRecord && <Modal title="Edit Student Profile" onClose={() => setDialog(null)}>
+        <p className="mb-4 text-sm leading-6 text-slate-600">Your photo or avatar saves immediately. Guardian and contact changes are sent to the academy office for review.</p>
+        {profilePhotoMessage && <p role="status" className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{profilePhotoMessage}</p>}
+        {pendingProfileRequest && <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">A contact update is already under review. You can still change your photo.</p>}
         {profileMessage && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{profileMessage}</p>}
         <form onSubmit={submitProfileEdit} className="space-y-4">
           <label className="block text-xs font-bold text-slate-600">Father / guardian name<input required value={profileEditForm.father} onChange={(event) => setProfileEditForm((current) => ({ ...current, father: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
           <label className="block text-xs font-bold text-slate-600">Phone / contact number<input required type="tel" maxLength={18} value={profileEditForm.phone} onChange={(event) => setProfileEditForm((current) => ({ ...current, phone: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
-          <ProfilePhotoPicker name={studentName} gender={studentRecord.gender} avatarStyle={profileEditForm.avatarStyle} photo={profileEditForm.photoDataUrl} onAvatar={(avatarStyle) => setProfileEditForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={changeProfilePhoto} error={profilePhotoError} />
+          <ProfilePhotoPicker name={studentName} gender={studentRecord.gender} avatarStyle={profileEditForm.avatarStyle} photo={profileEditForm.photoDataUrl} onAvatar={(avatarStyle) => { void chooseStudentProfileAvatar(avatarStyle); }} onGallery={changeProfilePhoto} error={profilePhotoError} />
           <label className="block text-xs font-bold text-slate-600">Note for the office <textarea rows={3} maxLength={2000} value={profileEditForm.reason} onChange={(event) => setProfileEditForm((current) => ({ ...current, reason: event.target.value }))} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Optional context for this correction" /></label>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setDialog(null)} className={SECONDARY_BUTTON}>Cancel</button><button type="submit" className={PRIMARY_BUTTON}>Send for Review</button></div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setDialog(null)} className={SECONDARY_BUTTON}>Close</button><button type="submit" className={PRIMARY_BUTTON}>Send Contact Update for Review</button></div>
         </form>
       </Modal>}
 

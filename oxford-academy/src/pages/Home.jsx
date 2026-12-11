@@ -1,6 +1,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import academyLogo from "../assets/oxford-logo.png";
+import academyLogo from "../assets/oxford-crest-transparent.png";
 import developerPortrait from "../assets/dev image .jpg";
 import ReadinessCheck from "../components/ReadinessCheck";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
@@ -22,6 +22,11 @@ import { safeApplicationErrorMessage } from "../lib/safeErrors";
 const LOGIN_ROUTE = "/login";
 const STANDARD_COURSE_FEE = 1000;
 const CURRENT_YEAR = new Date().getFullYear();
+const DEFAULT_SESSION_OVERVIEW = [
+  { id: "boys-1", name: "1 Boys Session", days: "Monday to Friday", time: "09:00 AM - 11:00 AM" },
+  { id: "females-1", name: "1 Females Session", days: "Monday to Friday", time: "12:00 PM - 02:00 PM" },
+  { id: "females-2", name: "2 Females Session", days: "Monday to Friday", time: "04:30 PM - 06:30 PM" },
+];
 
 function courseKey(name) {
   const key = String(name || "").trim().replace(/\s+course$/i, "").toLowerCase();
@@ -59,7 +64,7 @@ const LOGO = academyLogo;
 const HERO_SLIDES = [
   {
     image:
-      "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=1800&q=85",
+      "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=1200&q=68&auto=format&fit=crop",
     eyebrow: "BUILD YOUR DIGITAL FUTURE",
     title: "Where Technology Meets Education.",
     description:
@@ -68,7 +73,7 @@ const HERO_SLIDES = [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1800&q=85",
+      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200&q=68&auto=format&fit=crop",
     eyebrow: "LEARN BY DOING",
     title: "Practical Skills. Real Opportunities.",
     description:
@@ -77,7 +82,7 @@ const HERO_SLIDES = [
   },
   {
     image:
-      "https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=1800&q=85",
+      "https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=1200&q=68&auto=format&fit=crop",
     eyebrow: "CREATE • EXPLORE • EXCEL",
     title: "A Better Way to Learn Technology.",
     description:
@@ -715,7 +720,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         </label>
 
         <label className="text-sm font-semibold text-slate-700">
-          Email Address (for portal matching)
+          Email Address * (for portal matching)
           <input
             required
             type="email"
@@ -967,10 +972,10 @@ function CourseLogo({ course }) {
 function AcademyCrest({ className = "" }) {
   const [failed, setFailed] = useState(false);
   return (
-    <span className={`grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5 ${className}`}>
+    <span className={`grid shrink-0 place-items-center overflow-visible ${className}`}>
       {failed
         ? <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-xs font-black text-[#082B59]">OA</span>
-        : <img src={LOGO} alt="Oxford Academy crest" className="h-full w-full object-contain" onError={() => setFailed(true)} />}
+        : <img src={LOGO} alt="Oxford Academy crest" className="h-full w-full object-contain drop-shadow-md" onError={() => setFailed(true)} />}
     </span>
   );
 }
@@ -1217,13 +1222,8 @@ export default function Home() {
     : null;
 
   const slide = HERO_SLIDES[activeSlide];
-  const defaultSessionOverview = [
-    { id: "boys-1", name: "1 Boys Session", time: "09:00 AM - 11:00 AM" },
-    { id: "females-1", name: "1 Females Session", time: "12:00 PM - 02:00 PM" },
-    { id: "females-2", name: "2 Females Session", time: "04:30 PM - 06:30 PM" },
-  ];
   const sessionsById = new Map(adminSessions.map((session) => [session.id, session]));
-  const sessionOverview = defaultSessionOverview.map((defaultSession) => {
+  const sessionOverview = DEFAULT_SESSION_OVERVIEW.map((defaultSession) => {
     const savedSession = sessionsById.get(defaultSession.id);
     return savedSession
       ? { ...defaultSession, time: savedSession.time || defaultSession.time }
@@ -1328,7 +1328,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
           {/* Branding */}
           <a href="#home" className="flex min-w-0 items-center gap-3">
-            <AcademyCrest className="h-12 w-12 sm:h-14 sm:w-14" />
+            <AcademyCrest className="h-14 w-14 sm:h-16 sm:w-16 lg:h-[72px] lg:w-[72px]" />
             <div className="min-w-0">
               <p
                 className={`truncate text-sm font-black tracking-tight sm:text-base ${
@@ -1503,6 +1503,9 @@ export default function Home() {
                 className={`h-full w-full object-cover ${
                   activeSlide === index ? "ox-slide-image" : ""
                 }`}
+                loading={activeSlide === index ? "eager" : "lazy"}
+                fetchPriority={activeSlide === index ? "high" : "low"}
+                decoding="async"
               />
             </div>
           ))}
@@ -2141,7 +2144,7 @@ export default function Home() {
             {/* Brand */}
             <div>
               <div className="flex items-center gap-3">
-                <AcademyCrest className="h-16 w-16 sm:h-20 sm:w-20" />
+                <AcademyCrest className="h-20 w-20 sm:h-24 sm:w-24" />
                 <div>
                   <h3 className="text-sm font-black tracking-wide">
                     OXFORD COMPUTER CENTER
@@ -2385,7 +2388,7 @@ export default function Home() {
         className="!left-auto !right-4 !bottom-[5.75rem] sm:!right-6"
         context={{
           courses: adminCourses.length ? adminCourses : COURSES.map((course) => ({ name: course.title, fee: STANDARD_COURSE_FEE })),
-          sessions: adminSessions,
+          sessions: adminSessions.length ? adminSessions : sessionOverview,
         }}
       />
 

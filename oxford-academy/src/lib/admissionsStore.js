@@ -2,7 +2,7 @@ import { sanitizePlainText, validateAdmissionDetails } from "./admissionValidati
 
 const STORAGE_KEY = "oxford-academy:admin-data:v1";
 const CHANGE_EVENT = "oxford-academy:admin-data-changed";
-const COLLECTIONS = ["admissions", "students", "courses", "batches", "sessions", "teachers", "notices", "assignments", "profileEditRequests"];
+const COLLECTIONS = ["admissions", "students", "courses", "batches", "sessions", "teachers", "notices", "assignments", "profileEditRequests", "profilePhotos"];
 const OBJECTS = ["attendanceRecords", "syllabusProgress", "studentEvaluations"];
 const SEEDED_BATCH_IDS = new Set(["BC-01", "GD-01", "VE-01", "WD-01", "MO-01"]);
 const SEEDED_TEACHER_IDS = new Set(["T-001", "T-002", "T-003"]);
@@ -26,7 +26,7 @@ export const DEFAULT_ACADEMY_COURSES = [
   { id: "C-09", name: "Modern Frontend Development with React", duration: "3 Months", fee: COURSE_FEE, seats: 20, enrolled: 0, available: true },
 ];
 const EMPTY_DATA = {
-  admissions: [], students: [], courses: [], batches: [], sessions: [], teachers: [], notices: [], assignments: [],
+  admissions: [], students: [], courses: [], batches: [], sessions: [], teachers: [], notices: [], assignments: [], profilePhotos: [],
   attendanceRecords: {}, syllabusProgress: {}, studentEvaluations: {}, _storedFields: [], _deletedStudentIds: [],
   _deletedRecordIds: Object.fromEntries(COLLECTIONS.map((field) => [field, []])),
 };
@@ -412,6 +412,16 @@ function normalizeData(value) {
     currentPhotoDataUrl: normalizeImageDataUrl(request.currentPhotoDataUrl),
     status: String(request.status || "New"),
   }));
+  const profilePhotos = pruneRecords("profilePhotos", source.profilePhotos, isTestRecord).map((record) => ({
+    ...record,
+    id: sanitizePlainText(record.id || record.userId, 100),
+    userId: sanitizePlainText(record.userId || record.id, 100),
+    email: sanitizePlainText(record.email, 254).toLowerCase(),
+    name: sanitizePlainText(record.name, 100),
+    photoDataUrl: normalizeImageDataUrl(record.photoDataUrl),
+    avatarStyle: ["Male", "Female"].includes(record.avatarStyle) ? record.avatarStyle : "",
+    updatedAt: String(record.updatedAt || ""),
+  }));
   return {
     ...Object.fromEntries(COLLECTIONS.map((key) => [key, Array.isArray(source[key]) ? source[key] : []])),
     admissions,
@@ -419,6 +429,7 @@ function normalizeData(value) {
     notices,
     assignments,
     profileEditRequests,
+    profilePhotos,
     batches,
     sessions,
     teachers,
@@ -680,6 +691,85 @@ export function saveAdminData(patch) {
   const result = saveLocal(next);
   queueRemotePatch(Object.fromEntries(Object.keys(patch).map((field) => [field, next[field]])));
   return result;
+}
+
+const PROFILE_ROLE_ALIASES = {
+  admin: "admin",
+  administrator: "admin",
+  teacher: "teacher",
+  faculty: "teacher",
+  instructor: "teacher",
+  student: "student",
+  learner: "student",
+};
+
+async function syncOwnProfilePhoto(role, userId, photoDataUrl, avatarStyle) {
+  try {
+    const { supabase, supabaseConfigured } = await getSupabaseModule();
+    if (!supabaseConfigured) return { configured: false, synced: false };
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const sessionUser = sessionData?.session?.user;
+    if (sessionError || !sessionUser?.id || String(sessionUser.id) !== userId) {
+      return { configured: true, synced: false };
+    }
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id, role")
+      .eq("id", userId)
+      .maybeSingle();
+    const profileRole = PROFILE_ROLE_ALIASES[String(profile?.role || "").trim().toLowerCase()];
+    if (profileError || profile?.id !== userId || profileRole !== role) {
+      return { configured: true, synced: false };
+    }
+    const { error } = await supabase.rpc("update_own_oxford_profile_photo", {
+      p_photo_data_url: photoDataUrl,
+      p_avatar_style: avatarStyle,
+    });
+    return { configured: true, synced: !error };
+  } catch {
+    return { configured: true, synced: false };
+  }
+}
+
+export async function updateOwnProfilePhoto({ role, userId, email = "", name = "", photoDataUrl = "", avatarStyle = "" } = {}) {
+  const roleKey = PROFILE_ROLE_ALIASES[String(role || "").trim().toLowerCase()];
+  const id = sanitizePlainText(userId, 100);
+  const cleanEmail = sanitizePlainText(email, 254).toLowerCase();
+  const cleanName = sanitizePlainText(name, 100);
+  const cleanPhoto = normalizeImageDataUrl(photoDataUrl);
+  const cleanAvatar = ["Male", "Female"].includes(avatarStyle) ? avatarStyle : "";
+  if (!id || !roleKey || (photoDataUrl && !cleanPhoto)) {
+    return { error: "The profile photo could not be saved. Choose a supported image or avatar and try again." };
+  }
+
+  const current = readLocal();
+  let saved;
+  if (roleKey === "student" || roleKey === "teacher") {
+    const field = roleKey === "student" ? "students" : "teachers";
+    const match = (record) => String(record.userId || "") === id
+      || (cleanEmail && String(record.email || "").trim().toLowerCase() === cleanEmail);
+    const index = current[field].findIndex(match);
+    if (index < 0) return { error: "No linked academy profile was found for this account." };
+    const records = current[field].map((record, recordIndex) => recordIndex === index
+      ? { ...record, photoDataUrl: cleanPhoto, avatarStyle: cleanAvatar }
+      : record);
+    saved = saveAdminData({ [field]: records });
+  } else {
+    const profileRecord = {
+      id,
+      userId: id,
+      email: cleanEmail,
+      name: cleanName,
+      photoDataUrl: cleanPhoto,
+      avatarStyle: cleanAvatar,
+      updatedAt: new Date().toISOString(),
+    };
+    const profiles = current.profilePhotos.filter((record) => String(record.userId || record.id) !== id);
+    saved = saveAdminData({ profilePhotos: [profileRecord, ...profiles] });
+  }
+
+  const remote = await syncOwnProfilePhoto(roleKey, id, cleanPhoto, cleanAvatar);
+  return { data: saved.data, persisted: saved.persisted, ...remote };
 }
 
 async function hydrateFromRemote() {

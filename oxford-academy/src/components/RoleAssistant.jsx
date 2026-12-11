@@ -44,7 +44,7 @@ function answerQuestion(role, prompt, context) {
   if (/time|timing|schedule|session|batch|day/.test(question)) {
     if (!sessions.length) return "No schedule is available in the records visible to this view yet.";
     const namedSessions = sessions.filter((session) => question.includes(String(session.name || "").toLowerCase()) || question.includes(String(session.id || "").toLowerCase()));
-    if (!namedSessions.length && /\b(morning|afternoon|evening|boys|females?|session\s+[a-z0-9]+|batch\s+[a-z0-9-]+)\b/.test(question)) return "That specific session or batch is not listed in the schedule visible to this view.";
+    if (!namedSessions.length && /\b(morning|afternoon|evening|boys|females?)\b|\bbatch\s+[a-z0-9-]+\b/.test(question)) return "That specific session or batch is not listed in the schedule visible to this view.";
     const selectedSessions = namedSessions.length ? namedSessions : sessions;
     return selectedSessions.map((session) => `${session.name || session.id}: ${session.days || "Days not listed"}, ${session.time || "Timing not listed"}`).join("\n");
   }

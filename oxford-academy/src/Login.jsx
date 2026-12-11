@@ -2,7 +2,7 @@ import { lazy, useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
 import { safeAuthErrorMessage } from './lib/safeErrors';
 import { getTrustedStaffRole, OAUTH_DASHBOARD_HANDOFF_KEY, resolveAccountRole } from './lib/accountRoles';
-import logo from './assets/oxford-logo.png';
+import logo from './assets/oxford-crest-transparent.png';
 import DashboardErrorBoundary from './components/DashboardErrorBoundary';
 import ThemeToggle from './components/ThemeToggle';
 
@@ -360,6 +360,8 @@ export default function Login({ initialMode = 'login' }) {
         signOutError={busy === 'signout' ? '' : error}
       >
         <AdminDashboard
+          user={user}
+          profile={resolvedProfile}
           onSignOut={handleSignOut}
           isSigningOut={busy === 'signout'}
           signOutError={busy === 'signout' ? '' : error}
@@ -986,6 +988,25 @@ const styles = `
   .oa-divider { margin: 8px 0; }
   .oa-social { gap: 6px; }
   .oa-home-link { margin-top: 8px; }
+}
+
+@media (max-height: 640px) {
+  .oa-page { padding-top: 6px; padding-bottom: 6px; }
+  .oa-card { padding: 10px 22px; border-top-width: 4px; }
+  .oa-header { gap: 2px; margin-bottom: 0; }
+  .oa-logo { width: 76px; height: 76px; margin-top: -6px; }
+  .oa-title { font-size: 1.15rem; }
+  .oa-subtitle { margin: 0 0 5px; font-size: 0.82rem; }
+  .oa-tabs { padding: 3px; margin-bottom: 6px; }
+  .oa-tab { padding-top: 6px; padding-bottom: 6px; }
+  .oa-form { gap: 5px; }
+  .oa-field { gap: 2px; }
+  .oa-field label { font-size: 0.76rem; }
+  .oa-field input { padding-top: 5px; padding-bottom: 5px; }
+  .oa-btn { min-height: 36px; padding-top: 5px; padding-bottom: 5px; }
+  .oa-divider { margin: 5px 0; }
+  .oa-social { gap: 4px; }
+  .oa-home-link { margin-top: 5px; font-size: 0.8rem; }
 }
 
 /* The saved portal theme is also applied on the standalone auth route. */

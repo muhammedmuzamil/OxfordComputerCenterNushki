@@ -46,7 +46,8 @@ function shuffle(items) {
 }
 
 export function createReadinessQuestions(course = "", previousQuestions = []) {
-  const bank = COURSE_QUESTION_BANKS.find((entry) => entry.match.test(String(course || ""))) || {
+  const normalizedCourse = String(course || "").trim().toLowerCase();
+  const bank = COURSE_QUESTION_BANKS.find((entry) => entry.match.test(normalizedCourse)) || {
     match: /.*/, keywords: ["computer", "file", "save", "keyboard", "mouse", "practice"], questions: FOUNDATION_QUESTIONS,
   };
   const selected = shuffle(bank.questions).slice(0, 3);
@@ -55,7 +56,7 @@ export function createReadinessQuestions(course = "", previousQuestions = []) {
     const replacement = shuffle(bank.questions.filter((question) => !selected.some((item) => item.id === question.id)))[0];
     if (replacement) selected[2] = replacement;
   }
-  return selected.map((question) => ({ ...question, course: String(course || "") }));
+  return selected.map((question) => ({ ...question, course: String(course || "").trim() }));
 }
 
 function responseScore(answer, question, courseKeywords) {

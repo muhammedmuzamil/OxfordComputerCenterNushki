@@ -68,9 +68,19 @@ export function validateAdmissionDetails(details, session) {
   const dob = String(details?.dob || "").trim();
   if (!dob) errors.push("Select a date of birth.");
   else {
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(dob) ? new Date(`${dob}T00:00:00`) : null;
-    if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== dob) errors.push("Enter a valid date of birth.");
-    else if (date > new Date(new Date().toDateString())) errors.push("Date of birth cannot be in the future.");
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob);
+    const date = parts ? new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])) : null;
+    const validCalendarDate = date
+      && !Number.isNaN(date.getTime())
+      && date.getFullYear() === Number(parts?.[1])
+      && date.getMonth() === Number(parts?.[2]) - 1
+      && date.getDate() === Number(parts?.[3]);
+    if (!validCalendarDate) errors.push("Enter a valid date of birth.");
+    else {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (date > today) errors.push("Date of birth cannot be in the future.");
+    }
   }
 
   const gender = String(details?.gender || "").trim();

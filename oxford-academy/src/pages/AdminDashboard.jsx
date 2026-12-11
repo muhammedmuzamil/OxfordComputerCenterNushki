@@ -1,6 +1,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import academyLogo from "../assets/oxford-logo.png";
+import academyLogo from "../assets/oxford-crest-transparent.png";
 import PersonAvatar from "../components/PersonAvatar";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
@@ -25,6 +25,7 @@ import {
   loadAdminData,
   revokeAdmissionEnrollment,
   saveAdminData,
+  updateOwnProfilePhoto,
   subscribeAdminData,
 } from "../lib/admissionsStore";
 
@@ -237,6 +238,15 @@ function normalizeDashboardData(value) {
       status: textValue(request.status, "New"),
       submittedAt: textValue(request.submittedAt),
     })),
+    profilePhotos: recordList(source.profilePhotos).map((record) => ({
+      ...record,
+      id: textValue(record.id || record.userId),
+      userId: textValue(record.userId || record.id),
+      email: textValue(record.email).toLowerCase(),
+      name: textValue(record.name, "Administrator"),
+      photoDataUrl: textValue(record.photoDataUrl),
+      avatarStyle: ["Male", "Female"].includes(record.avatarStyle) ? record.avatarStyle : "",
+    })),
     attendanceRecords: source.attendanceRecords && typeof source.attendanceRecords === "object" && !Array.isArray(source.attendanceRecords)
       ? source.attendanceRecords
       : {},
@@ -407,6 +417,8 @@ function EmptyState({ title, message }) {
 }
 
 export default function AdminDashboard({
+  user = null,
+  profile = null,
   onSignOut,
   isSigningOut = false,
   signOutError = "",
@@ -430,6 +442,7 @@ export default function AdminDashboard({
     hasStoredAdminDataField("notices") ? sharedData.notices : initialNotices
   );
   const [profileEditRequests, setProfileEditRequests] = useState(sharedData.profileEditRequests);
+  const [profilePhotos, setProfilePhotos] = useState(sharedData.profilePhotos);
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [sectionSearch, setSectionSearch] = useState("");
@@ -459,6 +472,9 @@ export default function AdminDashboard({
   const [studentFormError, setStudentFormError] = useState("");
   const [admissionRecommendation, setAdmissionRecommendation] = useState("");
   const [profilePhotoError, setProfilePhotoError] = useState("");
+  const [adminPhotoForm, setAdminPhotoForm] = useState({ photoDataUrl: "", avatarStyle: "" });
+  const [adminPhotoMessage, setAdminPhotoMessage] = useState("");
+  const [adminPhotoBusy, setAdminPhotoBusy] = useState(false);
   const [admissionExpiryNow, setAdmissionExpiryNow] = useState(() => Date.now());
   const approvalLocks = useRef(new Set());
   const studentIdSequence = useRef(students.length);
@@ -563,6 +579,7 @@ export default function AdminDashboard({
     setCourses(safeData.courses);
     setNotices(safeData.notices);
     setProfileEditRequests(safeData.profileEditRequests);
+    setProfilePhotos(safeData.profilePhotos);
     setAttendanceRecords(safeData.attendanceRecords);
   }), []);
 
@@ -581,7 +598,56 @@ export default function AdminDashboard({
     setCourses(safeData.courses);
     setNotices(safeData.notices);
     setProfileEditRequests(safeData.profileEditRequests);
+    setProfilePhotos(safeData.profilePhotos);
     setAttendanceRecords(safeData.attendanceRecords);
+  }
+
+  const adminUserId = String(user?.id || profile?.id || "");
+  const adminEmail = String(user?.email || profile?.email || "").trim().toLowerCase();
+  const adminName = String(profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || adminEmail || "Administrator");
+  const ownPhotoRecord = profilePhotos.find((record) => String(record.userId || record.id) === adminUserId
+    || (adminEmail && String(record.email || "").trim().toLowerCase() === adminEmail));
+
+  function openAdminProfile() {
+    setAdminPhotoForm({ photoDataUrl: ownPhotoRecord?.photoDataUrl || "", avatarStyle: ownPhotoRecord?.avatarStyle || "" });
+    setAdminPhotoMessage("");
+    setProfilePhotoError("");
+    setModal("adminProfile");
+  }
+
+  async function saveAdminPhoto(photoDataUrl, avatarStyle) {
+    if (!adminUserId) {
+      setProfilePhotoError("The signed-in administrator profile is not available yet.");
+      return;
+    }
+    setAdminPhotoBusy(true);
+    setProfilePhotoError("");
+    setAdminPhotoMessage("");
+    const result = await updateOwnProfilePhoto({ role: "admin", userId: adminUserId, email: adminEmail, name: adminName, photoDataUrl, avatarStyle });
+    setAdminPhotoBusy(false);
+    if (result.error) {
+      setProfilePhotoError(result.error);
+      return;
+    }
+    const normalized = normalizeDashboardData(result.data);
+    setProfilePhotos(normalized.profilePhotos);
+    setAdminPhotoMessage(result.synced
+      ? "Profile photo updated and synchronized."
+      : result.persisted
+        ? "Profile photo updated on this device. Remote sync is unavailable until the profile-photo migration is applied."
+        : "Profile photo updated for this session; browser storage is unavailable.");
+  }
+
+  async function changeAdminGalleryPhoto(file) {
+    if (!file) return;
+    setProfilePhotoError("");
+    try {
+      const photoDataUrl = await compressProfileImage(file);
+      setAdminPhotoForm({ photoDataUrl, avatarStyle: "" });
+      await saveAdminPhoto(photoDataUrl, "");
+    } catch {
+      setProfilePhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
+    }
   }
 
   const today = toLocalDateISO();
@@ -1492,16 +1558,19 @@ export default function AdminDashboard({
 
         {/* Welcome */}
         <div className="admin-enter mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div>
-            <p className="mb-2 text-xs font-black uppercase tracking-[.22em] text-cyan-600">
-              Oxford Academy · Est. 2015
-            </p>
-            <h1 className="text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">
-              Academy overview
-            </h1>
-            <p className="mt-2 text-sm text-slate-500">
-              Review admissions and keep courses, faculty, and student records up to date.
-            </p>
+          <div className="flex min-w-0 items-center gap-4">
+            {adminUserId && <button type="button" onClick={openAdminProfile} aria-label="Edit administrator profile photo" className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500"><PersonAvatar photo={ownPhotoRecord?.photoDataUrl} avatarStyle={ownPhotoRecord?.avatarStyle} name={adminName} className="h-14 w-14 sm:h-16 sm:w-16" /></button>}
+            <div className="min-w-0">
+              <p className="mb-2 text-xs font-black uppercase tracking-[.22em] text-cyan-600">
+                Oxford Academy · Est. 2015
+              </p>
+              <h1 className="text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">
+                Academy overview
+              </h1>
+              <p className="mt-2 text-sm text-slate-500">
+                Review admissions and keep courses, faculty, and student records up to date.
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -2653,6 +2722,25 @@ export default function AdminDashboard({
         </Modal>
       )}
 
+      {modal === "adminProfile" && (
+        <Modal title="Administrator Profile Photo" subtitle="Your avatar is saved to your own account immediately." onClose={() => setModal(null)}>
+          <div className="mb-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <PersonAvatar photo={ownPhotoRecord?.photoDataUrl} avatarStyle={ownPhotoRecord?.avatarStyle} name={adminName} className="h-14 w-14" />
+            <div className="min-w-0"><p className="break-words font-black text-[#082B59]">{adminName}</p><p className="break-all text-xs text-slate-500">{adminEmail || "Administrator account"}</p></div>
+          </div>
+          {adminPhotoMessage && <p role="status" className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{adminPhotoMessage}</p>}
+          <ProfilePhotoPicker
+            name={adminName}
+            avatarStyle={adminPhotoForm.avatarStyle}
+            photo={adminPhotoForm.photoDataUrl}
+            onAvatar={(avatarStyle) => { setAdminPhotoForm({ photoDataUrl: "", avatarStyle }); void saveAdminPhoto("", avatarStyle); }}
+            onGallery={changeAdminGalleryPhoto}
+            error={profilePhotoError}
+          />
+          {adminPhotoBusy && <p role="status" className="mt-3 text-sm font-semibold text-cyan-800">Saving profile photo…</p>}
+        </Modal>
+      )}
+
       {modal === "summary" && (
         <Modal
           title="Academy Summary"
@@ -2703,14 +2791,14 @@ export default function AdminDashboard({
         >
           <div className="print-area rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5">
             <div className="text-center">
-              <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-xl bg-[#082B59] p-2">
+              <div className="mx-auto mb-3 grid h-20 w-20 place-items-center sm:h-24 sm:w-24">
                 {logoFailed ? (
                   <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-xs font-black text-[#082B59]">OA</span>
                 ) : (
                   <img
                     src={academyLogo}
                     alt="Oxford Academy crest"
-                    className="h-full w-full object-contain"
+                    className="h-full w-full object-contain drop-shadow-md"
                     onError={() => setLogoFailed(true)}
                   />
                 )}

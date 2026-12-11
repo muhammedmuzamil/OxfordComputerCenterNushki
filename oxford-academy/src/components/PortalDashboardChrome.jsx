@@ -1,5 +1,5 @@
 import { useState } from "react";
-import academyLogo from "../assets/oxford-logo.png";
+import academyLogo from "../assets/oxford-crest-transparent.png";
 import PortalIcon from "./PortalIcon";
 import ThemeToggle from "./ThemeToggle";
 
@@ -7,14 +7,14 @@ function AcademyMark({ className = "h-12 w-12" }) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <span className={`grid shrink-0 place-items-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-sm ${className}`}>
+    <span className={`grid shrink-0 place-items-center overflow-visible ${className}`}>
       {failed ? (
         <span className="grid h-full w-full place-items-center rounded-xl bg-[#F5B91B] text-sm font-black text-[#082B59]">OA</span>
       ) : (
         <img
           src={academyLogo}
           alt="Oxford Academy crest"
-          className="h-full w-full object-contain"
+          className="h-full w-full object-contain drop-shadow-md"
           onError={() => setFailed(true)}
         />
       )}
@@ -39,7 +39,7 @@ export default function PortalDashboardHeader({
     <header className="portal-dashboard-header no-print sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 text-[#082B59] shadow-sm backdrop-blur-xl">
       <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <a href="/" className="flex min-w-0 items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500" aria-label="Oxford Computer Center home">
-          <AcademyMark className="h-12 w-12 sm:h-14 sm:w-14" />
+          <AcademyMark className="h-14 w-14 sm:h-16 sm:w-16 lg:h-[72px] lg:w-[72px]" />
           <span className="min-w-0">
             <span className="block truncate text-sm font-black tracking-tight sm:text-base">Oxford Computer Center</span>
             <span className="mt-0.5 block truncate text-[10px] font-semibold text-slate-500 sm:text-xs">Oxford Academy Nushki · {portalLabel}</span>
@@ -81,7 +81,7 @@ export function PortalDashboardFooter({ portalLabel, showDeveloperInfo = false, 
   return (
     <footer className="portal-dashboard-footer no-print mt-10 border-t border-slate-200 py-6">
       <div className="flex flex-col items-center justify-center gap-3 text-center sm:flex-row sm:text-left">
-        <AcademyMark className="h-16 w-16 sm:h-20 sm:w-20" />
+        <AcademyMark className="h-20 w-20 sm:h-24 sm:w-24" />
         <div>
           <p className="text-xs font-black tracking-wide text-[#082B59]">OXFORD COMPUTER CENTER & OXFORD ACADEMY</p>
           <p className="mt-1 text-[11px] font-semibold text-slate-500">Nushki · Est. 2015 · {portalLabel}</p>

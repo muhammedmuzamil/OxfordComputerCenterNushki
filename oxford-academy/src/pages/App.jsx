@@ -37,6 +37,7 @@ function PublicLanding() {
   const [landingState, setLandingState] = useState(() =>
     hasOAuthDashboardHandoff() || hasOAuthCallback() ? "resolving" : "home"
   );
+  const [dashboardIdentity, setDashboardIdentity] = useState({ user: null, profile: null });
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -82,6 +83,17 @@ function PublicLanding() {
       }
       if (!active || currentRequest !== requestId) return;
       const role = resolveAccountRole(session.user, profile);
+      if (role === "admin") {
+        setDashboardIdentity({
+          user: session.user,
+          profile: profile?.id === userId ? profile : {
+            id: userId,
+            full_name: session.user.user_metadata?.full_name || session.user.user_metadata?.name || session.user.email || "Administrator",
+            email: session.user.email || "",
+            role,
+          },
+        });
+      }
       oauthHandoffPending = false;
       clearOAuthDashboardHandoff();
       setLandingState(role === "admin" ? "admin" : "login");
@@ -97,6 +109,7 @@ function PublicLanding() {
           if (event === "SIGNED_OUT") {
             oauthHandoffPending = false;
             clearOAuthDashboardHandoff();
+            setDashboardIdentity({ user: null, profile: null });
             setLandingState("home");
             return;
           }
@@ -154,6 +167,8 @@ function PublicLanding() {
         signOutError={signOutError}
       >
         <AdminDashboard
+          user={dashboardIdentity.user}
+          profile={dashboardIdentity.profile}
           onSignOut={signOut}
           isSigningOut={isSigningOut}
           signOutError={signOutError}

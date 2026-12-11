@@ -5,7 +5,7 @@ import PersonAvatar from "../components/PersonAvatar";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
 import RoleAssistant from "../components/RoleAssistant";
 import MiniBarChart from "../components/MiniBarChart";
-import { DEFAULT_ACADEMY_COURSES, getCourseFee, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
+import { DEFAULT_ACADEMY_COURSES, getCourseFee, loadAdminData, saveAdminData, subscribeAdminData, updateOwnProfilePhoto } from "../lib/admissionsStore";
 import { compressProfileImage } from "../lib/media";
 
 const FALLBACK_COURSES = DEFAULT_ACADEMY_COURSES;
@@ -332,9 +332,42 @@ export default function TeacherDashboard({
     try {
       const photoDataUrl = await compressProfileImage(file);
       setTeacherProfileForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
+      await saveTeacherPhoto(photoDataUrl, "");
     } catch {
       setPhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     }
+  }
+
+  async function saveTeacherPhoto(photoDataUrl, avatarStyle) {
+    if (!teacherRecord || !user?.id) {
+      setPhotoError("A linked faculty account is required to save a profile photo.");
+      return;
+    }
+    setPhotoError("");
+    const result = await updateOwnProfilePhoto({
+      role: "teacher",
+      userId: user.id,
+      email: user.email || profile?.email || teacherRecord.email,
+      name: teacherRecord.name || teacherName,
+      photoDataUrl,
+      avatarStyle,
+    });
+    if (result.error) {
+      setPhotoError(result.error);
+      setPhotoMessage("");
+      return;
+    }
+    if (result.data) setAdminData(result.data);
+    setPhotoMessage(result.synced
+      ? "Profile photo updated and synchronized."
+      : result.persisted
+        ? "Profile photo updated on this device. Remote sync is unavailable until the profile-photo migration is applied."
+        : "Profile photo updated for this session; browser storage is unavailable.");
+  }
+
+  async function chooseTeacherAvatar(avatarStyle) {
+    setTeacherProfileForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }));
+    await saveTeacherPhoto("", avatarStyle);
   }
 
   function saveTeacherProfile(event) {
@@ -706,7 +739,7 @@ export default function TeacherDashboard({
             <label className="block text-xs font-bold text-slate-600">Designation<input value={teacherProfileForm.role} onChange={(event) => setTeacherProfileForm((current) => ({ ...current, role: event.target.value }))} className={`${INPUT_CLASS} mt-1.5`} /></label>
           </div>
           <label className="block text-xs font-bold text-slate-600">Qualification / notes<input value={teacherProfileForm.qualification} onChange={(event) => setTeacherProfileForm((current) => ({ ...current, qualification: event.target.value }))} className={`${INPUT_CLASS} mt-1.5`} /></label>
-          <div><p className="mb-1.5 text-xs font-bold text-slate-600">Profile picture</p><ProfilePhotoPicker name={teacherProfileForm.name || teacherName} gender={teacherProfileForm.gender} avatarStyle={teacherProfileForm.avatarStyle} photo={teacherProfileForm.photoDataUrl} onAvatar={(avatarStyle) => setTeacherProfileForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={changeTeacherGalleryPhoto} error={photoError} /></div>
+          <div><p className="mb-1.5 text-xs font-bold text-slate-600">Profile picture</p><ProfilePhotoPicker name={teacherProfileForm.name || teacherName} gender={teacherProfileForm.gender} avatarStyle={teacherProfileForm.avatarStyle} photo={teacherProfileForm.photoDataUrl} onAvatar={(avatarStyle) => { void chooseTeacherAvatar(avatarStyle); }} onGallery={changeTeacherGalleryPhoto} error={photoError} /></div>
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setProfileModalOpen(false)} className={secondaryButton}>Cancel</button><button type="submit" className={standardButton}>Save Profile</button></div>
         </form>
       </Modal>}
