@@ -5,6 +5,7 @@ import PersonAvatar from "../components/PersonAvatar";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
 import PortalIcon from "../components/PortalIcon";
 import RoleAssistant from "../components/RoleAssistant";
+import MiniBarChart from "../components/MiniBarChart";
 import { compressProfileImage } from "../lib/media";
 import { batchMatchesGender, sessionMatchesGender } from "../lib/sessionAudience";
 import {
@@ -430,6 +431,7 @@ export default function AdminDashboard({
   const [profileEditRequests, setProfileEditRequests] = useState(sharedData.profileEditRequests);
 
   const [globalSearch, setGlobalSearch] = useState("");
+  const [sectionSearch, setSectionSearch] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
   const [feeFilter, setFeeFilter] = useState("All");
   const [courseFilter, setCourseFilter] = useState("All");
@@ -463,6 +465,7 @@ export default function AdminDashboard({
     name: "",
     father: "",
     phone: "",
+    email: "",
     gender: "",
     photoDataUrl: "",
     course: "Basic Computer",
@@ -655,6 +658,10 @@ export default function AdminDashboard({
     () => getAttendanceRows(attendanceRecords, students, today),
     [attendanceRecords, students, today],
   );
+  const todayAttendanceCounts = ["Present", "Absent", "Late", "Excused"].map((status) => ({
+    label: status,
+    value: todayAttendance.filter((item) => item.status === status).length,
+  }));
   const selectedStudentAttendance = useMemo(
     () => selectedStudent
       ? getAttendanceRows(attendanceRecords, students).filter((record) => record.studentId === selectedStudent.id)
@@ -669,25 +676,43 @@ export default function AdminDashboard({
     })
   );
 
+  const sectionQuery = sectionSearch.trim().toLowerCase();
+  const matchingCourses = courses.filter((course) => !sectionQuery || `${course.name} ${course.id} ${course.duration} ${(course.modules || []).join(" ")}`.toLowerCase().includes(sectionQuery));
+  const matchingNotices = notices.filter((notice) => !sectionQuery || `${notice.title} ${notice.message} ${notice.date}`.toLowerCase().includes(sectionQuery));
+  const matchingBatches = batches.filter((batch) => !sectionQuery || `${batch.id} ${batch.course} ${batch.sessionName} ${batch.days} ${batch.time} ${batch.room}`.toLowerCase().includes(sectionQuery));
+  const matchingSessions = sessions.filter((session) => !sectionQuery || `${session.id} ${session.name} ${session.audience} ${session.days} ${session.time}`.toLowerCase().includes(sectionQuery));
+
   const globalResults = useMemo(() => {
     if (!globalSearch.trim()) return [];
     const term = globalSearch.trim().toLowerCase();
     return [
       ...students
-        .filter((s) => `${s.name} ${s.father} ${s.phone} ${s.id} ${s.course} ${s.batch}`.toLowerCase().includes(term))
+        .filter((s) => `${s.name} ${s.father} ${s.phone} ${s.email} ${s.id} ${s.course} ${s.batch}`.toLowerCase().includes(term))
         .map((s) => ({ type: "Student", label: s.name, id: s.id })),
       ...admissions
-        .filter((a) => `${a.name} ${a.father} ${a.phone} ${a.id} ${a.course} ${a.batch} ${a.qualification}`.toLowerCase().includes(term))
+        .filter((a) => `${a.name} ${a.father} ${a.phone} ${a.email} ${a.id} ${a.course} ${a.batch} ${a.qualification}`.toLowerCase().includes(term))
         .map((a) => ({ type: "Admission", label: a.name, id: a.id })),
       ...activeTeachers
         .filter((teacher) =>
-          `${teacher.name} ${teacher.id} ${teacher.phone} ${teacher.role} ${(teacher.courses || []).join(" ")}`
+          `${teacher.name} ${teacher.id} ${teacher.email} ${teacher.phone} ${teacher.role} ${(teacher.courses || []).join(" ")}`
             .toLowerCase()
             .includes(term)
         )
         .map((teacher) => ({ type: "Teacher", label: teacher.name, id: teacher.id })),
-    ].slice(0, 6);
-  }, [globalSearch, students, admissions, activeTeachers]);
+      ...courses
+        .filter((course) => `${course.name} ${course.id} ${course.duration}`.toLowerCase().includes(term))
+        .map((course) => ({ type: "Course", label: course.name, id: course.id })),
+      ...batches
+        .filter((batch) => `${batch.id} ${batch.course} ${batch.sessionName} ${batch.days} ${batch.time}`.toLowerCase().includes(term))
+        .map((batch) => ({ type: "Batch", label: `${batch.id} · ${batch.course}`, id: batch.id })),
+      ...sessions
+        .filter((session) => `${session.id} ${session.name} ${session.audience} ${session.days} ${session.time}`.toLowerCase().includes(term))
+        .map((session) => ({ type: "Session", label: session.name, id: session.id })),
+      ...notices
+        .filter((notice) => `${notice.title} ${notice.message} ${notice.date}`.toLowerCase().includes(term))
+        .map((notice) => ({ type: "Notice", label: notice.title, id: notice.id })),
+    ].slice(0, 8);
+  }, [globalSearch, students, admissions, activeTeachers, courses, batches, sessions, notices]);
 
   function selectGlobalResult(result) {
     setGlobalSearch("");
@@ -707,7 +732,14 @@ export default function AdminDashboard({
     if (result.type === "Teacher") {
       setActiveTab("teachers");
       setTeacherSearch(result.label);
+      return;
     }
+    if (result.type === "Course" || result.type === "Notice") setActiveTab("courses");
+    if (result.type === "Batch" || result.type === "Session") {
+      setActiveTab("batches");
+      setBatchView("Batches");
+    }
+    setSectionSearch(result.type === "Batch" ? result.id : result.label);
   }
 
   function createStudentId(records = loadAdminData().students) {
@@ -992,6 +1024,11 @@ export default function AdminDashboard({
     e.preventDefault();
     setProfilePhotoError("");
     if (!studentForm.name.trim() || !studentForm.phone.trim()) return;
+    const studentEmail = studentForm.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(studentEmail)) {
+      setStudentFormError("Enter a valid email address so portal access details can be prepared.");
+      return;
+    }
     if (!studentForm.gender) {
       setStudentFormError("Choose the student's gender so only the matching session can be assigned.");
       return;
@@ -1014,6 +1051,7 @@ export default function AdminDashboard({
 
     const newStudent = {
       ...studentForm,
+      email: studentEmail,
       id: createStudentId(),
       dob: "",
       enrollmentDate: today,
@@ -1034,6 +1072,7 @@ export default function AdminDashboard({
       name: "",
       father: "",
       phone: "",
+      email: "",
       gender: "",
       photoDataUrl: "",
       course: "Basic Computer",
@@ -1518,6 +1557,8 @@ export default function AdminDashboard({
               </div>
             </section>
 
+            <MiniBarChart title="Today's attendance" description="Live status counts" data={todayAttendanceCounts} />
+
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-[1.6fr_1fr]">
               <section className="rounded-[24px] border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
                 <SectionHeading
@@ -1924,8 +1965,13 @@ export default function AdminDashboard({
                     </div>
                   }
                 />
+                <label className="mb-4 flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-500">
+                  <PortalIcon name="search" size={17} />
+                  <span className="sr-only">Search sessions and batches</span>
+                  <input value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-800 outline-none" placeholder="Search sessions and batches" />
+                </label>
                 <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {sessions.map((session) => {
+                  {matchingSessions.map((session) => {
                     const concurrentCourses = [...new Set(batches.filter((batch) => batch.sessionId === session.id).map((batch) => batch.course))];
                     return (
                       <article key={session.id} className="rounded-[22px] border border-[#F5B91B]/35 bg-white p-5 shadow-sm">
@@ -1937,9 +1983,10 @@ export default function AdminDashboard({
                       </article>
                     );
                   })}
+                  {!matchingSessions.length && <EmptyState title="No sessions found" message="No sessions match this search." />}
                 </div>
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {batches.map((batch) => (
+                  {matchingBatches.map((batch) => (
                     <div key={batch.id} className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
                       <div className="flex items-start justify-between gap-3">
                         <div>
@@ -1977,6 +2024,7 @@ export default function AdminDashboard({
                       </button>
                     </div>
                   ))}
+                  {!matchingBatches.length && <EmptyState title="No batches found" message="No batches match this search." />}
                 </div>
               </section>
             )}
@@ -2216,8 +2264,13 @@ export default function AdminDashboard({
                 description="Manage the courses offered by Oxford Computer Center."
                 action={<button type="button" onClick={() => { setNewCourseError(""); setModal("addCustomCourse"); }} className="min-h-11 rounded-xl bg-[#082B59] px-4 py-3 text-xs font-black text-white transition hover:bg-[#103d76]">+ Add Custom Course</button>}
               />
+              <label className="mb-4 flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-500">
+                <PortalIcon name="search" size={17} />
+                <span className="sr-only">Search courses and notices</span>
+                <input value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-slate-800 outline-none" placeholder="Search courses and notices" />
+              </label>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {courses.map((course) => {
+                {matchingCourses.map((course) => {
                   const remaining = Math.max(0, course.seats - course.enrolled);
                   return (
                     <div key={course.id} className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg">
@@ -2260,6 +2313,7 @@ export default function AdminDashboard({
                     </div>
                   );
                 })}
+                {!matchingCourses.length && <EmptyState title="No courses found" message="No courses match this search." />}
               </div>
             </section>
 
@@ -2296,7 +2350,7 @@ export default function AdminDashboard({
               </form>
 
               <div className="space-y-3">
-                {notices.map((notice) => (
+                {matchingNotices.map((notice) => (
                   <div key={notice.id} className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-100 p-4 sm:flex-row sm:items-start">
                     <div className="flex gap-3">
                       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-lg text-amber-600">✦</div>
@@ -2317,6 +2371,7 @@ export default function AdminDashboard({
                 {!notices.length && (
                   <EmptyState title="No announcements" message="Publish a notice to display it here." />
                 )}
+                {notices.length > 0 && !matchingNotices.length && <EmptyState title="No notices found" message="No notices match this search." />}
               </div>
             </section>
           </div>
@@ -2346,6 +2401,7 @@ export default function AdminDashboard({
             <InfoCell label="Date of birth" value={selectedStudent.dob} />
             <InfoCell label="Qualification" value={selectedStudent.qualification} />
             <InfoCell label="Phone" value={selectedStudent.phone} />
+            <InfoCell label="Email" value={selectedStudent.email || "Not recorded"} />
             <InfoCell label="Course" value={selectedStudent.course} />
             <InfoCell label="Batch" value={selectedStudent.batch} />
             <InfoCell label="Monthly fee" value={`Rs. ${studentFeeAmount(selectedStudent, courses).toLocaleString()}`} />
@@ -2355,6 +2411,14 @@ export default function AdminDashboard({
               <div className="mt-2"><StatusBadge status={selectedStudent.feeStatus} /></div>
             </div>
           </div>
+
+          {selectedStudent.email && <div className="mt-4 rounded-xl border border-cyan-200 bg-cyan-50 p-4">
+            <p className="text-sm font-bold text-[#082B59]">Portal access email</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">This opens the device email app with a draft. No email delivery service is configured in this project, so review and send the message from your email account.</p>
+            <a className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-[#082B59] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#103d76]" href={`mailto:${selectedStudent.email}?subject=${encodeURIComponent("Oxford Academy portal access")}&body=${encodeURIComponent(`Hello ${selectedStudent.name},\n\nYour student record is ready at Oxford Computer Center & Oxford Academy Nushki.\nStudent ID: ${selectedStudent.id}\nPortal: ${window.location.origin}/login\n\nSign in or create your account using this email address. Contact the academy office if you need help linking your portal account.\n\nOxford Academy`)}`}>
+              Draft Portal Access Email
+            </a>
+          </div>}
 
           <div className="mt-6">
             <h4 className="mb-3 font-black text-slate-800">Payment History</h4>
@@ -2623,6 +2687,10 @@ export default function AdminDashboard({
             <Field label="Phone number">
               <input className={inputClass} value={studentForm.phone} onChange={(e) => setStudentForm((v) => ({ ...v, phone: e.target.value }))} required placeholder="03XXXXXXXXX" />
             </Field>
+            <Field label="Email for portal access">
+              <input type="email" className={inputClass} value={studentForm.email} onChange={(e) => { setStudentForm((v) => ({ ...v, email: e.target.value })); setStudentFormError(""); }} required autoComplete="email" placeholder="student@example.com" />
+            </Field>
+            <p className="-mt-2 text-xs leading-5 text-slate-500">After saving, use the student profile&apos;s “Draft Portal Access Email” action to prepare a message in your email app.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Gender">
                 <select className={inputClass} value={studentForm.gender} onChange={(e) => updateStudentGender(e.target.value)} required>

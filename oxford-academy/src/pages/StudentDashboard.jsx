@@ -5,6 +5,7 @@ import PortalIcon from "../components/PortalIcon";
 import PersonAvatar from "../components/PersonAvatar";
 import ReadinessCheck from "../components/ReadinessCheck";
 import RoleAssistant from "../components/RoleAssistant";
+import MiniBarChart from "../components/MiniBarChart";
 import { compressProfileImage } from "../lib/media";
 import { sessionMatchesGender } from "../lib/sessionAudience";
 import { calculateReadiness } from "../lib/readiness";
@@ -447,7 +448,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     <div className="student-dashboard portal-shell min-h-screen w-full overflow-x-hidden bg-[#f3f6fb] text-slate-800" data-print-mode={printMode}>
       <style>{CSS}</style>
       <PortalDashboardHeader
-        tabs={TABS}
+        tabs={studentRecord ? TABS : []}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         portalLabel="Student Portal"
@@ -455,8 +456,39 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         isSigningOut={isSigningOut}
       />
 
+      {!studentRecord && <>
+        <main className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+          {signOutError && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{signOutError}</div>}
+          <section className="student-enter rounded-[28px] border border-[#F5B91B]/45 bg-white p-6 shadow-sm sm:p-9" role="status">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[.22em] text-cyan-700">Student Portal · Admission status</p>
+                <h1 className="mt-2 break-words text-2xl font-black tracking-tight text-[#082B59] sm:text-3xl">Welcome, {studentName}</h1>
+                <p className="mt-2 break-words text-sm text-slate-500">{studentEmail} · Student ID: {studentId}</p>
+              </div>
+              {latestAdmission && <Badge value={latestAdmission.status || "Pending"} />}
+            </div>
+            <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+              <h2 className="font-black text-[#082B59]">{latestAdmission?.status === "Approved" ? "Approval received — enrollment is being linked" : "Your admission has not been approved yet"}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-700">
+                {latestAdmission
+                  ? `Application ${latestAdmission.id} for ${latestAdmission.course || "your selected course"} is currently ${String(latestAdmission.status || "Pending").toLowerCase()}. Full student portal access becomes available after an active enrollment record is linked.`
+                  : "There is no approved enrollment linked to this account yet. Submit an application or contact academy administration; your full course, attendance, and fee portal will unlock after approval."}
+              </p>
+              {latestAdmission?.recommendation && <p className="mt-3 rounded-xl border border-cyan-200 bg-white p-3 text-sm leading-6 text-slate-700"><strong className="text-[#082B59]">Academy recommendation:</strong> {latestAdmission.recommendation}</p>}
+            </div>
+            {admissionMessage && <p role="status" className="mt-4 text-sm font-semibold text-emerald-700">{admissionMessage}</p>}
+            <div className="mt-6 flex flex-wrap gap-3">
+              {mayApply && <button type="button" onClick={openAdmissionApplication} className={PRIMARY_BUTTON}>Apply for a Course</button>}
+              {!mayApply && <span className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold text-slate-600">Application {latestAdmission?.status || "under review"}</span>}
+              <a href="/" className={SECONDARY_BUTTON}>Back to Oxford Computer Center</a>
+            </div>
+          </section>
+          <PortalDashboardFooter portalLabel="Student Admission Status" />
+        </main>
+      </>}
 
-      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className={`mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8 ${studentRecord ? "" : "hidden"}`}>
         {signOutError && <div role="alert" className="no-print mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{signOutError}</div>}
         <section className="no-print student-enter mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div className="min-w-0">
@@ -484,6 +516,8 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
             <Metric label="Fee Status" value={studentRecord ? "Rs. " + studentFeeAmount.toLocaleString() : "Pending"} detail={studentRecord ? feeStatus : "Shown after enrollment"} mark="money" tone={feeStatus === "Paid" ? "gold" : "slate"} />
             <Metric label="Active Assignments / Notices" value={activeUpdates.length} detail="From faculty and academy administration" mark="updates" tone="slate" />
           </div>
+
+          <MiniBarChart title="Attendance record" description="Your recorded sessions" data={STATUS_LIST.map((status) => ({ label: status, value: attendanceCounts[status] || 0 }))} />
               {!studentRecord && <div className="no-print rounded-[22px] border border-[#F5B91B]/50 bg-amber-50 p-5 sm:p-6" role="status"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F5B91B]/25 font-black text-[#082B59]">i</span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-black text-[#082B59]">{latestAdmission?.status === "Approved" ? "Enrollment is being linked" : "Enrollment is awaiting confirmation"}</h2>{latestAdmission && <Badge value={latestAdmission.status} />}</div><p className="mt-1 text-sm leading-6 text-slate-600">{latestAdmission ? "Application " + latestAdmission.id + " for " + latestAdmission.course + (latestAdmission.preferredBatch || latestAdmission.batch ? " · " + (latestAdmission.preferredBatch || latestAdmission.batch) + " session" : "") + " is " + String(latestAdmission.status || "Pending").toLowerCase() + ". Your student record, attendance, and Rs. " + pendingAdmissionFee.toLocaleString() + " fee account will appear when enrollment is linked." : "Your account is signed in, but there is not yet an approved student record linked to it. Once the academy approves your admission, your course, batch, attendance, and fee information will appear here automatically."}</p></div></div></div>}
           {!studentRecord && <div className="no-print flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0">{latestAdmission?.recommendation && <p className="text-sm leading-6 text-slate-700"><strong className="text-[#082B59]">Academy recommendation:</strong> {latestAdmission.recommendation}</p>}{admissionMessage && <p role="status" className="text-sm font-semibold text-emerald-700">{admissionMessage}</p>}</div><button type="button" onClick={openAdmissionApplication} disabled={!mayApply} className={PRIMARY_BUTTON + " disabled:cursor-not-allowed disabled:opacity-50"}>{mayApply ? "Apply for a Course" : latestAdmission?.status === "Approved" ? "Approval in Progress" : "Application Under Review"}</button></div>}
           <div className="grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
@@ -574,8 +608,6 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         </section>}
 
         <PortalDashboardFooter portalLabel="Student Learning Portal" />
-        <RoleAssistant role="student" className="!z-40" context={{ courses: studentCourseNames.map((name) => ({ name })), feeStatus, admissionStatus: latestAdmission?.status, recommendation: latestAdmission?.recommendation, attendanceSummary: markedAttendance ? `${attendanceCounts.Present || 0} present, ${attendanceCounts.Absent || 0} absent, ${attendanceCounts.Late || 0} late, ${attendanceCounts.Excused || 0} excused (${attendanceRate}% attendance).` : "No attendance sessions have been recorded for your account yet.", activeUpdates: activeUpdates.map((item) => item.title) }} />
-
         <section className="student-report-area hidden bg-white p-8 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Student Academic Summary · {todayLabel}</p><p className="mt-1">{MOTTO}</p></header>
           <h2 className="mt-5 text-xl font-bold">{studentName}</h2><p className="mt-1">{studentEmail} · Student ID: {studentId}</p>
@@ -602,7 +634,9 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         </section>}
       </main>
 
-      {dialog?.type === "update" && <Modal title={dialog.item.title} onClose={() => setDialog(null)}>
+      <RoleAssistant role="student" className="!z-40" context={{ student: { name: studentName, email: studentEmail, id: studentRecord?.id || "Pending enrollment", course: studentCourseNames.join(", ") || "Not assigned", batch: studentRecord?.batch || "Not assigned", feeAmount: studentRecord ? studentFeeAmount : null }, courses: courseDetails.map((course) => ({ name: course.name, fee: getCourseFee(course.name, courses) })), sessions: courseDetails.filter((course) => course.batch).map((course) => ({ id: course.batch.id, name: course.batch.sessionName || course.batch.id, days: course.batch.days, time: course.batch.time })), feeStatus, admissionStatus: latestAdmission?.status, recommendation: latestAdmission?.recommendation, attendanceSummary: markedAttendance ? `${attendanceCounts.Present || 0} present, ${attendanceCounts.Absent || 0} absent, ${attendanceCounts.Late || 0} late, ${attendanceCounts.Excused || 0} excused (${attendanceRate}% attendance).` : "No attendance sessions have been recorded for your account yet.", activeUpdates: activeUpdates.map((item) => item.title) }} />
+
+      {studentRecord && dialog?.type === "update" && <Modal title={dialog.item.title} onClose={() => setDialog(null)}>
         <div className="flex flex-wrap items-center gap-2"><Badge value={dialog.item.type} /><span className="text-xs font-semibold text-slate-500">{dialog.item.author} · {formatDate(dialog.item.date)}</span></div>
         <div className="mt-4 rounded-2xl bg-slate-50 p-4"><p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{dialog.item.description || "No additional instructions were provided."}</p></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><Tile label="Target" value={dialog.item.targetName} /><Tile label={dialog.item.dueDate ? "Due date" : "Posted"} value={formatDate(dialog.item.dueDate || dialog.item.date)} /></div>

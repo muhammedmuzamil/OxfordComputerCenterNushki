@@ -3,6 +3,7 @@ import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../c
 import PortalIcon from "../components/PortalIcon";
 import PersonAvatar from "../components/PersonAvatar";
 import RoleAssistant from "../components/RoleAssistant";
+import MiniBarChart from "../components/MiniBarChart";
 import { DEFAULT_ACADEMY_COURSES, getCourseFee, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
 import { compressProfileImage } from "../lib/media";
 
@@ -272,6 +273,10 @@ export default function TeacherDashboard({
   const todayMarkedCount = todayAttendanceEntries.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length;
   const todayPresentCount = todayAttendanceEntries.filter((record) => record.status === "Present").length;
   const todayAttendanceRate = todayMarkedCount ? Math.round((todayPresentCount / todayMarkedCount) * 100) : 0;
+  const todayAttendanceCounts = ATTENDANCE_STATUSES.map((status) => ({
+    label: status,
+    value: todayAttendanceEntries.filter((record) => record.status === status).length,
+  }));
 
   const selectedEvaluation = selectedStudent ? studentEvaluations[selectedStudent.id] || { score: "", status: "Not Evaluated", feedback: "" } : null;
   const selectedStudentAttendance = selectedStudent
@@ -522,6 +527,8 @@ export default function TeacherDashboard({
               <MetricCard label="Today's Attendance Rate" value={`${todayAttendanceRate}%`} caption={`${todayPresentCount} present · ${todayMarkedCount} marked`} mark="attendance" tone="slate" />
             </div>
 
+            <MiniBarChart title="Today's attendance" description="Marked student statuses" data={todayAttendanceCounts} />
+
             <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
               <section className="no-print rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
                 <PanelHeading eyebrow="Timetable & lab allocation" title="Today's Teaching Schedule" description="Open attendance directly for a scheduled batch." />
@@ -634,7 +641,7 @@ export default function TeacherDashboard({
         )}
 
         <PortalDashboardFooter portalLabel="Faculty Control Center" />
-        <RoleAssistant role="teacher" className="!z-40" context={{ courses: (hasFacultyAssignment ? assignedCourses : []).map((name) => ({ name })), sessions: (hasFacultyAssignment ? assignedBatches : []).map((batch) => ({ name: batch.sessionName || batch.id, days: batch.days, time: batch.time })), studentCount: hasFacultyAssignment ? facultyStudents.length : 0 }} />
+        <RoleAssistant role="teacher" className="!z-40" context={{ courses: (hasFacultyAssignment ? assignedCourses : []).map((name) => ({ name, fee: getCourseFee(name, courses) })), sessions: (hasFacultyAssignment ? assignedBatches : []).map((batch) => ({ id: batch.id, name: batch.sessionName || batch.id, days: batch.days, time: batch.time })), studentCount: hasFacultyAssignment ? facultyStudents.length : 0 }} />
 
         <section aria-hidden="true" className="teacher-print-area pointer-events-none absolute left-[-10000px] top-0 w-full bg-white p-6 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Faculty Summary · {todayLabel}</p><p className="mt-1">رب زدني علماً · Learn • Grow • Excel</p></header>

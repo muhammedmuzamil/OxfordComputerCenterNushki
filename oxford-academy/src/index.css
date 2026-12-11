@@ -323,6 +323,20 @@ html.dark-theme body {
     color: #e2e8f0 !important;
   }
 
+  html.dark-theme .oxford-site .philosophy-card {
+    border-color: rgb(56 189 248 / 38%) !important;
+    background: linear-gradient(135deg, rgb(5 28 59 / 97%), rgb(8 43 89 / 96%)) !important;
+    color: #f8fafc !important;
+  }
+
+  html.dark-theme .oxford-site .philosophy-card .philosophy-kicker {
+    color: #67e8f9 !important;
+  }
+
+  html.dark-theme .oxford-site .philosophy-card .philosophy-title {
+    color: #ffffff !important;
+  }
+
   html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is(.ox-modal > div:first-child, .admin-modal-header, .teacher-modal > header, .student-modal > header) {
     border-color: #26384f !important;

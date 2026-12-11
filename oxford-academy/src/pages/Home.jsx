@@ -1688,11 +1688,11 @@ export default function Home() {
                     loading="lazy"
                   />
                 </div>
-                <div className="absolute bottom-5 left-1/2 w-[85%] -translate-x-1/2 rounded-2xl border border-white/40 bg-white/90 p-5 shadow-2xl backdrop-blur-xl sm:bottom-10">
-                  <p className="text-xs font-bold uppercase tracking-widest text-[#16B8E8]">
+                <div className="philosophy-card absolute bottom-5 left-1/2 w-[85%] -translate-x-1/2 rounded-2xl border border-white/40 bg-white/90 p-5 shadow-2xl backdrop-blur-xl sm:bottom-10">
+                  <p className="philosophy-kicker text-xs font-bold uppercase tracking-widest text-[#16B8E8]">
                     OUR PHILOSOPHY
                   </p>
-                  <p className="mt-2 text-lg font-black text-[#082B59]">
+                  <p className="philosophy-title mt-2 text-lg font-black text-[#082B59]">
                     Learn Today. Lead Tomorrow.
                   </p>
                 </div>
@@ -2348,6 +2348,8 @@ export default function Home() {
 
       <RoleAssistant
         role="public"
+        triggerLabel="Have a question? Ask here"
+        className="!left-auto !right-4 !bottom-[5.75rem] sm:!right-6"
         context={{
           courses: adminCourses.length ? adminCourses : COURSES.map((course) => ({ name: course.title, fee: STANDARD_COURSE_FEE })),
           sessions: adminSessions,
