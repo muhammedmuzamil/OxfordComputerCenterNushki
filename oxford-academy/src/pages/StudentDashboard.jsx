@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
+import developerPortrait from "../assets/dev image .jpg";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
 import PortalIcon from "../components/PortalIcon";
 import PersonAvatar from "../components/PersonAvatar";
@@ -25,6 +26,12 @@ const TABS = [
   { id: "profile", label: "My Profile", icon: "profile" },
 ];
 const MOTTO = "\u0631\u0628 \u0632\u062F\u0646\u064A \u0639\u0644\u0645\u0627\u064B · Learn • Grow • Excel";
+const DEVELOPER = {
+  name: "Muhammed Muzamil",
+  specialty: "Web Developer and Software Engineer",
+  email: "Muhammedmuzamil104@gmail.com",
+  phone: "03196678064",
+};
 const CSS = [
   "@keyframes studentFadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}",
   "@keyframes studentModalIn{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}",
@@ -140,6 +147,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
   const [search, setSearch] = useState("");
   const [updateType, setUpdateType] = useState("All");
   const [logoFailed, setLogoFailed] = useState(false);
+  const [developerPortraitFailed, setDeveloperPortraitFailed] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [printMode, setPrintMode] = useState("");
   const [profileEditForm, setProfileEditForm] = useState({ father: "", phone: "", reason: "", photoDataUrl: "", avatarStyle: "" });
@@ -509,7 +517,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
               <a href="/" className={SECONDARY_BUTTON}>Back to Oxford Computer Center</a>
             </div>
           </section>
-          <PortalDashboardFooter portalLabel="Student Admission Status" />
+          <PortalDashboardFooter portalLabel="Student Admission Status" showDeveloperInfo onDeveloperInfo={() => setDialog({ type: "developer" })} />
         </main>
       </>}
 
@@ -632,7 +640,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
           </div>}
         </section>}
 
-        <PortalDashboardFooter portalLabel="Student Learning Portal" />
+        <PortalDashboardFooter portalLabel="Student Learning Portal" showDeveloperInfo onDeveloperInfo={() => setDialog({ type: "developer" })} />
         <section className="student-report-area hidden bg-white p-8 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Student Academic Summary · {todayLabel}</p><p className="mt-1">{MOTTO}</p></header>
           <h2 className="mt-5 text-xl font-bold">{studentName}</h2><p className="mt-1">{studentEmail} · Student ID: {studentId}</p>
@@ -708,6 +716,29 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><Tile label="Receipt reference" value={latestPayment?.id || (feeStatus === "Due" ? "No payment receipt issued" : "Payment reference unavailable")} /><Tile label="Date" value={latestPayment?.timestamp || (latestPayment?.date ? formatDate(latestPayment.date) : formatDate(studentRecord.enrollmentDate || studentRecord.admissionDate))} /><Tile label="Student" value={studentName} /><Tile label="Student ID" value={studentId} /><Tile label="Course & batch" value={studentCourseNames.join(", ") + " · " + (studentRecord.batch || "Not assigned")} /><Tile label="Payment status" value={feeStatus} /></div>
         {feeStatus === "Due" && <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">This is a fee statement preview, not a payment receipt. A receipt reference will appear after the academy records your payment.</p>}
         <div className="mt-5 flex justify-end"><button type="button" onClick={() => printStudent("receipt")} className={PRIMARY_BUTTON}>Print {feeStatus === "Paid" ? "Receipt" : "Statement"}</button></div>
+      </Modal>}
+
+      {dialog?.type === "developer" && <Modal title="Developer Profile" onClose={() => setDialog(null)}>
+        <div className="text-center">
+          <div className="mx-auto h-28 w-28 overflow-hidden rounded-[30px] border-4 border-[#F5B91B]/70 bg-gradient-to-br from-[#082B59] to-[#16B8E8] shadow-lg sm:h-32 sm:w-32">
+            {developerPortraitFailed
+              ? <div className="grid h-full w-full place-items-center text-4xl font-black text-white">M</div>
+              : <img src={developerPortrait} alt={DEVELOPER.name} loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setDeveloperPortraitFailed(true)} />}
+          </div>
+          <h3 className="mt-5 text-2xl font-black text-[#082B59]">{DEVELOPER.name}</h3>
+          <p className="mt-2 inline-block rounded-full bg-cyan-50 px-4 py-2 text-xs font-bold text-[#079bc8]">{DEVELOPER.specialty}</p>
+          <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
+            <a href={`mailto:${DEVELOPER.email}`} className="min-w-0 rounded-xl bg-slate-50 p-4 transition hover:bg-cyan-50">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Email</span>
+              <span className="mt-1 block break-all text-sm font-bold text-[#082B59]">{DEVELOPER.email}</span>
+            </a>
+            <a href={`tel:${DEVELOPER.phone}`} className="rounded-xl bg-slate-50 p-4 transition hover:bg-cyan-50">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Contact</span>
+              <span className="mt-1 block text-sm font-bold text-[#082B59]">{DEVELOPER.phone}</span>
+            </a>
+          </div>
+          <p className="mt-6 text-xs leading-6 text-slate-500">Website design, system architecture, and development.</p>
+        </div>
       </Modal>}
     </div>
   );

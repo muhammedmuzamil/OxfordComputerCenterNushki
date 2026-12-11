@@ -1317,7 +1317,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
           {/* Branding */}
           <a href="#home" className="flex min-w-0 items-center gap-3">
-            <AcademyCrest className="h-14 w-14 sm:h-16 sm:w-16" />
+            <AcademyCrest className="h-12 w-12 sm:h-14 sm:w-14" />
             <div className="min-w-0">
               <p
                 className={`truncate text-sm font-black tracking-tight sm:text-base ${
@@ -2130,7 +2130,7 @@ export default function Home() {
             {/* Brand */}
             <div>
               <div className="flex items-center gap-3">
-                <AcademyCrest className="h-20 w-20 sm:h-[88px] sm:w-[88px]" />
+                <AcademyCrest className="h-16 w-16 sm:h-20 sm:w-20" />
                 <div>
                   <h3 className="text-sm font-black tracking-wide">
                     OXFORD COMPUTER CENTER

@@ -39,7 +39,7 @@ export default function PortalDashboardHeader({
     <header className="portal-dashboard-header no-print sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 text-[#082B59] shadow-sm backdrop-blur-xl">
       <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <a href="/" className="flex min-w-0 items-center gap-3 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500" aria-label="Oxford Computer Center home">
-          <AcademyMark className="h-14 w-14 sm:h-[68px] sm:w-[68px]" />
+          <AcademyMark className="h-12 w-12 sm:h-14 sm:w-14" />
           <span className="min-w-0">
             <span className="block truncate text-sm font-black tracking-tight sm:text-base">Oxford Computer Center</span>
             <span className="mt-0.5 block truncate text-[10px] font-semibold text-slate-500 sm:text-xs">Oxford Academy Nushki · {portalLabel}</span>
@@ -77,15 +77,20 @@ export default function PortalDashboardHeader({
   );
 }
 
-export function PortalDashboardFooter({ portalLabel }) {
+export function PortalDashboardFooter({ portalLabel, showDeveloperInfo = false, onDeveloperInfo }) {
   return (
     <footer className="portal-dashboard-footer no-print mt-10 border-t border-slate-200 py-6">
       <div className="flex flex-col items-center justify-center gap-3 text-center sm:flex-row sm:text-left">
-        <AcademyMark className="h-20 w-20 sm:h-24 sm:w-24" />
+        <AcademyMark className="h-16 w-16 sm:h-20 sm:w-20" />
         <div>
           <p className="text-xs font-black tracking-wide text-[#082B59]">OXFORD COMPUTER CENTER & OXFORD ACADEMY</p>
           <p className="mt-1 text-[11px] font-semibold text-slate-500">Nushki · Est. 2015 · {portalLabel}</p>
-          <p className="mt-1 text-[10px] font-medium text-slate-400">رب زدني علماً · Learn • Grow • Excel · Engineered by Muhammed Muzamil</p>
+          <p className="mt-1 text-[10px] font-medium text-slate-400">رب زدني علماً · Learn • Grow • Excel</p>
+          {showDeveloperInfo && typeof onDeveloperInfo === "function" && (
+            <button type="button" onClick={onDeveloperInfo} className="mt-2 min-h-10 rounded-lg border border-slate-200 px-3 text-xs font-bold text-[#082B59] transition hover:border-cyan-300 hover:bg-cyan-50">
+              Developer Info
+            </button>
+          )}
         </div>
       </div>
     </footer>
