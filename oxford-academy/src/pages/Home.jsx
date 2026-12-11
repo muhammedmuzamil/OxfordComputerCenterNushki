@@ -532,9 +532,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
 
   const chooseAvatar = (avatarStyle) => setForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }));
 
-  const updatePhoto = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const updatePhoto = async (file) => {
     if (!file) return;
     setPhotoError("");
     try {
@@ -727,11 +725,6 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
           </select>
         </label>
 
-        <div className="text-sm font-semibold text-slate-700">
-          <span className="mb-2 block">Profile photo (optional)</span>
-          <ProfilePhotoPicker name={form.studentName || "Student"} gender={form.gender} avatarStyle={form.avatarStyle} photo={form.photoDataUrl} onAvatar={chooseAvatar} onGallery={updatePhoto} error={photoError} />
-        </div>
-
         <label className="text-sm font-semibold text-slate-700">
           Select Course *
           <select
@@ -749,6 +742,11 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
             ))}
           </select>
         </label>
+      </div>
+
+      <div className="text-sm font-semibold text-slate-700">
+        <span className="mb-2 block">Profile photo (optional)</span>
+        <ProfilePhotoPicker name={form.studentName || "Student"} gender={form.gender} avatarStyle={form.avatarStyle} photo={form.photoDataUrl} onAvatar={chooseAvatar} onGallery={updatePhoto} error={photoError} />
       </div>
 
       <label className="block text-sm font-semibold text-slate-700">

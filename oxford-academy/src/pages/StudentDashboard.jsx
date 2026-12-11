@@ -357,9 +357,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     setAdmissionForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }));
   }
 
-  async function changeApplicationPhoto(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  async function changeApplicationPhoto(file) {
     if (!file) return;
     setAdmissionPhotoError("");
     try {
@@ -435,9 +433,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     setDialog({ type: "profileEdit" });
   }
 
-  async function changeProfilePhoto(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  async function changeProfilePhoto(file) {
     if (!file) return;
     setProfilePhotoError("");
     try {

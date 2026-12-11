@@ -476,6 +476,7 @@ export default function AdminDashboard({
     qualification: "Matric",
     fee: String(COURSE_FEE),
   });
+  const [studentPhotoForm, setStudentPhotoForm] = useState({ photoDataUrl: "", avatarStyle: "" });
   const [teacherForm, setTeacherForm] = useState({
     name: "",
     email: "",
@@ -794,9 +795,7 @@ export default function AdminDashboard({
     setModal("teacherReview");
   }
 
-  async function selectProfilePhoto(event, setForm) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  async function selectProfilePhoto(file, setForm) {
     if (!file) return;
     setProfilePhotoError("");
     try {
@@ -805,6 +804,31 @@ export default function AdminDashboard({
     } catch (error) {
       setProfilePhotoError(error.message || "The selected photo could not be processed.");
     }
+  }
+
+  function openStudentPhotoEditor() {
+    if (!selectedStudent) return;
+    setStudentPhotoForm({
+      photoDataUrl: selectedStudent.photoDataUrl || "",
+      avatarStyle: selectedStudent.avatarStyle || "",
+    });
+    setProfilePhotoError("");
+    setModal("studentPhoto");
+  }
+
+  function saveStudentPhoto(event) {
+    event.preventDefault();
+    if (!selectedStudent) return;
+    const current = loadAdminData();
+    const nextStudents = current.students.map((student) => student.id === selectedStudent.id
+      ? { ...student, ...studentPhotoForm }
+      : student);
+    const saved = saveAdminData({ students: nextStudents });
+    const updatedStudent = saved.data.students.find((student) => student.id === selectedStudent.id);
+    applyDataSnapshot(saved.data);
+    setSelectedStudent(updatedStudent || null);
+    setActionNotice({ type: "success", message: saved.persisted ? "Student profile photo updated." : "Photo updated for this session; browser storage is unavailable." });
+    setModal("student");
   }
 
   function updateStudentGender(gender) {
@@ -2411,12 +2435,15 @@ export default function AdminDashboard({
           onClose={() => setModal(null)}
           wide
         >
-          <div className="mb-5 flex items-center gap-4 rounded-2xl bg-[#082B59] p-5 text-white">
-            <PersonAvatar photo={selectedStudent.photoDataUrl} gender={selectedStudent.gender} avatarStyle={selectedStudent.avatarStyle} name={selectedStudent.name} className="h-16 w-16" />
-            <div>
-              <h3 className="text-xl font-black">{selectedStudent.name}</h3>
-              <p className="mt-1 text-xs text-blue-200">{selectedStudent.course} · {selectedStudent.batch}</p>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#082B59] p-5 text-white">
+            <div className="flex min-w-0 items-center gap-4">
+              <PersonAvatar photo={selectedStudent.photoDataUrl} gender={selectedStudent.gender} avatarStyle={selectedStudent.avatarStyle} name={selectedStudent.name} className="h-16 w-16" />
+              <div className="min-w-0">
+                <h3 className="break-words text-xl font-black">{selectedStudent.name}</h3>
+                <p className="mt-1 text-xs text-blue-200">{selectedStudent.course} · {selectedStudent.batch}</p>
+              </div>
             </div>
+            <button type="button" onClick={openStudentPhotoEditor} className="min-h-11 rounded-xl border border-white/25 px-4 text-sm font-bold text-white transition hover:bg-white/10">Edit Photo</button>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -2476,6 +2503,27 @@ export default function AdminDashboard({
           >
             Delete Student Record
           </button>
+        </Modal>
+      )}
+
+      {modal === "studentPhoto" && selectedStudent && (
+        <Modal title="Update Student Photo" subtitle={`${selectedStudent.id} · ${selectedStudent.name}`} onClose={() => setModal("student")}>
+          <form onSubmit={saveStudentPhoto} className="space-y-4">
+            <p className="text-sm leading-6 text-slate-600">Choose a male or female avatar, or select a compressed image from the device gallery. The preview changes immediately.</p>
+            <ProfilePhotoPicker
+              name={selectedStudent.name}
+              gender={selectedStudent.gender}
+              photo={studentPhotoForm.photoDataUrl}
+              avatarStyle={studentPhotoForm.avatarStyle}
+              onAvatar={(avatarStyle) => setStudentPhotoForm({ avatarStyle, photoDataUrl: "" })}
+              onGallery={(file) => selectProfilePhoto(file, setStudentPhotoForm)}
+              error={profilePhotoError}
+            />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setModal("student")} className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50">Cancel</button>
+              <button type="submit" className="min-h-11 rounded-xl bg-[#082B59] px-4 text-sm font-bold text-white transition hover:bg-[#103d76]">Save Photo</button>
+            </div>
+          </form>
         </Modal>
       )}
 
@@ -2727,7 +2775,7 @@ export default function AdminDashboard({
                   <option value="">Choose gender</option><option value="Male">Male</option><option value="Female">Female</option>
                 </select>
               </Field>
-              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Student photo (optional)</span><ProfilePhotoPicker name={studentForm.name || "Student"} gender={studentForm.gender} photo={studentForm.photoDataUrl} avatarStyle={studentForm.avatarStyle} onAvatar={(avatarStyle) => setStudentForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(event) => selectProfilePhoto(event, setStudentForm)} error={profilePhotoError} /></div>
+              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Student photo (optional)</span><ProfilePhotoPicker name={studentForm.name || "Student"} gender={studentForm.gender} photo={studentForm.photoDataUrl} avatarStyle={studentForm.avatarStyle} onAvatar={(avatarStyle) => setStudentForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(file) => selectProfilePhoto(file, setStudentForm)} error={profilePhotoError} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Course">
@@ -2778,7 +2826,7 @@ export default function AdminDashboard({
               <Field label="Gender (for profile avatar)">
                 <select className={inputClass} value={teacherForm.gender} onChange={(e) => setTeacherForm((v) => ({ ...v, gender: e.target.value }))}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select>
               </Field>
-              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span><ProfilePhotoPicker name={teacherForm.name || "Faculty"} gender={teacherForm.gender} photo={teacherForm.photoDataUrl} avatarStyle={teacherForm.avatarStyle} onAvatar={(avatarStyle) => setTeacherForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(event) => selectProfilePhoto(event, setTeacherForm)} error={profilePhotoError} /></div>
+              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span><ProfilePhotoPicker name={teacherForm.name || "Faculty"} gender={teacherForm.gender} photo={teacherForm.photoDataUrl} avatarStyle={teacherForm.avatarStyle} onAvatar={(avatarStyle) => setTeacherForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(file) => selectProfilePhoto(file, setTeacherForm)} error={profilePhotoError} /></div>
               <Field label="Email (optional, for faculty profile matching)">
                 <input type="email" className={inputClass} value={teacherForm.email} onChange={(e) => setTeacherForm((v) => ({ ...v, email: e.target.value }))} placeholder="teacher@example.com" />
               </Field>
@@ -2836,7 +2884,7 @@ export default function AdminDashboard({
               <Field label="Gender (for profile avatar)">
                 <select className={inputClass} value={teacherReviewForm.gender} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, gender: e.target.value }))}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select>
               </Field>
-              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span><ProfilePhotoPicker name={teacherReviewForm.name || "Faculty"} gender={teacherReviewForm.gender} photo={teacherReviewForm.photoDataUrl} avatarStyle={teacherReviewForm.avatarStyle} onAvatar={(avatarStyle) => setTeacherReviewForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(event) => selectProfilePhoto(event, setTeacherReviewForm)} error={profilePhotoError} /></div>
+              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span><ProfilePhotoPicker name={teacherReviewForm.name || "Faculty"} gender={teacherReviewForm.gender} photo={teacherReviewForm.photoDataUrl} avatarStyle={teacherReviewForm.avatarStyle} onAvatar={(avatarStyle) => setTeacherReviewForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(file) => selectProfilePhoto(file, setTeacherReviewForm)} error={profilePhotoError} /></div>
               <Field label="Email (optional)">
                 <input type="email" className={inputClass} value={teacherReviewForm.email} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, email: e.target.value }))} />
               </Field>

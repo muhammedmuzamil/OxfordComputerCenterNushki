@@ -377,6 +377,13 @@ html.dark-theme body {
     background-color: #123650 !important;
   }
 
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .profile-photo-picker .profile-photo-option[aria-pressed="true"] {
+    border-color: #16b8e8 !important;
+    background-color: #0b425d !important;
+    color: #f1f5f9 !important;
+    box-shadow: 0 0 0 2px rgb(22 184 232 / 24%);
+  }
+
   html.dark-theme .oxford-site .admission-helper-banner {
     border-color: #15516a !important;
     background-color: #102d42 !important;

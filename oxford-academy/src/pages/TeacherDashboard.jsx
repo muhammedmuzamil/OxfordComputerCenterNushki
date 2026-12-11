@@ -320,9 +320,7 @@ export default function TeacherDashboard({
     setProfileModalOpen(true);
   }
 
-  async function changeTeacherGalleryPhoto(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  async function changeTeacherGalleryPhoto(file) {
     if (!file) return;
     if (!teacherRecord) {
       setPhotoError("Ask the academy administrator to link your faculty profile before adding a photo.");
