@@ -150,6 +150,7 @@ export default function TeacherDashboard({
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [teacherProfileForm, setTeacherProfileForm] = useState({ name: "", phone: "", gender: "", photoDataUrl: "", avatarStyle: "", qualification: "", role: "" });
   const [refreshNotice, setRefreshNotice] = useState("");
+  const [attendanceNotice, setAttendanceNotice] = useState("");
 
   useEffect(() => subscribeAdminData(setAdminData), []);
 
@@ -300,7 +301,7 @@ export default function TeacherDashboard({
     : 0;
 
   function updateShared(patch) {
-    saveAdminData(patch);
+    return saveAdminData(patch);
   }
 
   function refreshSharedData() {
@@ -430,7 +431,8 @@ export default function TeacherDashboard({
   }
 
   function setAttendanceForStudent(studentId, status) {
-    if (!selectedAttendanceKey) return;
+    if (!selectedAttendanceKey || !ATTENDANCE_STATUSES.includes(status)
+      || !attendanceStudents.some((student) => String(student.id) === String(studentId))) return;
     const current = selectedAttendanceRecords[studentId] || {};
     const nextRecords = {
       ...attendanceRecords,
@@ -439,11 +441,14 @@ export default function TeacherDashboard({
         [studentId]: { ...current, status, updatedAt: new Date().toISOString() },
       },
     };
-    updateShared({ attendanceRecords: nextRecords });
+    const result = updateShared({ attendanceRecords: nextRecords });
+    setAttendanceNotice(result.persisted
+      ? "Attendance updated and saved on this device; sync will continue when available."
+      : "Attendance updated for this session; browser storage is unavailable.");
   }
 
   function setAttendanceRemark(studentId, remark) {
-    if (!selectedAttendanceKey) return;
+    if (!selectedAttendanceKey || !attendanceStudents.some((student) => String(student.id) === String(studentId))) return;
     const current = selectedAttendanceRecords[studentId] || {};
     const nextRecords = {
       ...attendanceRecords,
@@ -452,23 +457,32 @@ export default function TeacherDashboard({
         [studentId]: { ...current, remark, updatedAt: new Date().toISOString() },
       },
     };
-    updateShared({ attendanceRecords: nextRecords });
+    const result = updateShared({ attendanceRecords: nextRecords });
+    setAttendanceNotice(result.persisted
+      ? "Attendance note saved on this device; sync will continue when available."
+      : "Attendance note updated for this session; browser storage is unavailable.");
   }
 
   function markAllPresent() {
-    if (!selectedAttendanceKey) return;
+    if (!selectedAttendanceKey || !attendanceStudents.length) return;
     const rows = { ...selectedAttendanceRecords };
     attendanceStudents.forEach((student) => {
       rows[student.id] = { ...rows[student.id], status: "Present", updatedAt: new Date().toISOString() };
     });
-    updateShared({ attendanceRecords: { ...attendanceRecords, [selectedAttendanceKey]: rows } });
+    const result = updateShared({ attendanceRecords: { ...attendanceRecords, [selectedAttendanceKey]: rows } });
+    setAttendanceNotice(result.persisted
+      ? `Marked ${attendanceStudents.length} students present and saved on this device.`
+      : `Marked ${attendanceStudents.length} students present for this session; browser storage is unavailable.`);
   }
 
   function resetAttendance() {
     if (!selectedAttendanceKey) return;
     const next = { ...attendanceRecords };
     delete next[selectedAttendanceKey];
-    updateShared({ attendanceRecords: next });
+    const result = updateShared({ attendanceRecords: next });
+    setAttendanceNotice(result.persisted
+      ? "Attendance register cleared and saved on this device."
+      : "Attendance register cleared for this session; browser storage is unavailable.");
   }
 
   function openStudentProfile(student) {
@@ -687,14 +701,15 @@ export default function TeacherDashboard({
           <section key="attendance" className="no-print teacher-enter">
             <PanelHeading eyebrow="Daily class register" title="Attendance Register" description="Attendance is stored by class date and batch and syncs across tabs." />
             <div className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto] xl:items-end">
-              <label className="block text-xs font-bold text-slate-600">Course<select value={attendanceCourse} onChange={(event) => { setAttendanceCourse(event.target.value); setAttendanceBatchId(""); }} className={`${INPUT_CLASS} mt-1.5`}><option value="All">All assigned courses</option>{assignedCourseOptions.map((course) => <option key={course} value={course}>{course}</option>)}</select></label>
-              <label className="block text-xs font-bold text-slate-600">Batch<select value={selectedAttendanceBatch?.id || ""} onChange={(event) => setAttendanceBatchId(event.target.value)} className={`${INPUT_CLASS} mt-1.5`}><option value="">Select a batch</option>{activeAttendanceBatches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}</select></label>
-              <label className="block text-xs font-bold text-slate-600">Attendance date<input type="date" value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} className={`${INPUT_CLASS} mt-1.5`} /></label>
+              <label className="block text-xs font-bold text-slate-600">Course<select value={attendanceCourse} onChange={(event) => { setAttendanceNotice(""); setAttendanceCourse(event.target.value); setAttendanceBatchId(""); }} className={`${INPUT_CLASS} mt-1.5`}><option value="All">All assigned courses</option>{assignedCourseOptions.map((course) => <option key={course} value={course}>{course}</option>)}</select></label>
+              <label className="block text-xs font-bold text-slate-600">Batch<select value={selectedAttendanceBatch?.id || ""} onChange={(event) => { setAttendanceNotice(""); setAttendanceBatchId(event.target.value); }} className={`${INPUT_CLASS} mt-1.5`}><option value="">Select a batch</option>{activeAttendanceBatches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}</select></label>
+              <label className="block text-xs font-bold text-slate-600">Attendance date<input type="date" value={attendanceDate} onChange={(event) => { setAttendanceNotice(""); setAttendanceDate(event.target.value); }} className={`${INPUT_CLASS} mt-1.5`} /></label>
               <div className="flex gap-2"><button type="button" onClick={markAllPresent} disabled={!attendanceStudents.length} className={`${standardButton} flex-1 disabled:cursor-not-allowed disabled:opacity-50`}>Mark All Present</button><button type="button" onClick={resetAttendance} disabled={!selectedAttendanceKey} className={`${secondaryButton} flex-1 disabled:cursor-not-allowed disabled:opacity-50`}>Reset</button></div>
             </div>
             <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               {[...ATTENDANCE_STATUSES.map((status) => ({ label: status, value: attendanceCounts[status] || 0 })), { label: "Attendance %", value: `${attendanceRate}%` }].map((item) => <div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-bold text-slate-500">{item.label}</p><p className="mt-2 text-2xl font-black text-[#082B59]">{item.value}</p></div>)}
             </div>
+            {attendanceNotice && <p role="status" aria-live="polite" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{attendanceNotice}</p>}
             {!students.length ? <EmptyState title="No enrolled students yet" message="Students approved from Admin Admissions will appear here automatically." action={<button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh student roster</button>} /> : !selectedAttendanceBatch ? <EmptyState title="No batch selected" message="Ask administration to create a batch, or refresh to check for a new schedule." action={<button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh batches</button>} /> : !attendanceStudents.length ? <EmptyState title="No enrolled students in this batch" message="Approved students assigned to this course or batch will appear here automatically." action={<button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh student roster</button>} /> : <div className="space-y-3">
               {attendanceStudents.map((student) => {
                 const record = selectedAttendanceRecords[student.id] || {};

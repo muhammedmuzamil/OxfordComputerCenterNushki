@@ -512,6 +512,8 @@ function readLocal() {
         || JSON.stringify(parsed?.teachers || []) !== JSON.stringify(volatileData.teachers)
         || JSON.stringify(parsed?.notices || []) !== JSON.stringify(volatileData.notices)
         || JSON.stringify(parsed?.assignments || []) !== JSON.stringify(volatileData.assignments)
+        || JSON.stringify(parsed?.profileEditRequests || []) !== JSON.stringify(volatileData.profileEditRequests)
+        || JSON.stringify(parsed?.profilePhotos || []) !== JSON.stringify(volatileData.profilePhotos)
         || JSON.stringify(parsed?.attendanceRecords || {}) !== JSON.stringify(volatileData.attendanceRecords)
         || JSON.stringify(parsed?.syllabusProgress || {}) !== JSON.stringify(volatileData.syllabusProgress)
         || JSON.stringify(parsed?.studentEvaluations || {}) !== JSON.stringify(volatileData.studentEvaluations)
@@ -1017,6 +1019,7 @@ async function hydrateFromRemote() {
       for (const studentId of locallyDeletedStudents) delete merged.studentEvaluations[studentId];
     }
     const normalized = saveLocal(merged).data;
+    remoteRoleContextCache = { userId: "", expiresAt: 0, value: null };
     queueRemotePatch(Object.fromEntries([...COLLECTIONS, ...OBJECTS].map((field) => [field, normalized[field]])));
   } catch {
     remoteAvailable = false;
