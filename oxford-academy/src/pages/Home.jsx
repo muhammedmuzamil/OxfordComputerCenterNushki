@@ -12,6 +12,16 @@ const LOGIN_ROUTE = "/login";
 const STANDARD_COURSE_FEE = 1000;
 const CURRENT_YEAR = new Date().getFullYear();
 
+function courseKey(name) {
+  const key = String(name || "").trim().replace(/\s+course$/i, "").toLowerCase();
+  return key === "ms office & digital productivity" ? "ms office" : key;
+}
+
+function getCatalogCourse(name, courses) {
+  const key = courseKey(name);
+  return courses.find((course) => courseKey(course.name) === key) || null;
+}
+
 const ACADEMY = {
   name: "Oxford Computer Center",
   subtitle: "& Oxford Academy Nushki",
@@ -429,7 +439,7 @@ function Modal({ open, onClose, title, children, wide = false }) {
 
 /* ---------------- ENROLLMENT FORM ---------------- */
 
-function EnrollmentForm({ selectedCourse = "", onClose }) {
+function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
   const [form, setForm] = useState({
     studentName: "",
     guardianName: "",
@@ -442,19 +452,26 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
     notes: "",
   });
   const [availableSessions, setAvailableSessions] = useState([]);
+  const [loadedCourses, setLoadedCourses] = useState([]);
 
   const [submittedRequest, setSubmittedRequest] = useState(null);
   const [submissionError, setSubmissionError] = useState("");
   const [persistenceWarning, setPersistenceWarning] = useState(false);
   const [backendNotice, setBackendNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const selectedCatalogCourse = getCatalogCourse(form.course, adminCourses.length ? adminCourses : loadedCourses);
+  const selectedCourseFee = Number(selectedCatalogCourse?.fee ?? STANDARD_COURSE_FEE);
 
   useEffect(() => {
     let active = true;
-    import("../lib/admissionsStore").then(({ loadAdminData, ensureAdminDataReady }) => {
+    let unsubscribe = () => {};
+    import("../lib/admissionsStore").then(({ loadAdminData, ensureAdminDataReady, subscribeAdminData }) => {
+      if (!active) return;
       const applySessions = () => {
         if (!active) return;
-        const nextSessions = loadAdminData().sessions || [];
+        const data = loadAdminData();
+        const nextSessions = data.sessions || [];
+        setLoadedCourses(data.courses || []);
         setAvailableSessions(nextSessions);
         setForm((current) => ({
           ...current,
@@ -464,11 +481,12 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         }));
       };
       applySessions();
+      unsubscribe = subscribeAdminData(applySessions);
       void ensureAdminDataReady().then(applySessions).catch(() => {});
     }).catch(() => {
       if (active) setSubmissionError("Session options could not be loaded. Please refresh and try again.");
     });
-    return () => { active = false; };
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   const update = (e) => {
@@ -494,6 +512,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
         qualification: form.qualification.trim(),
         course,
         courseTitle: form.course,
+        fee: selectedCourseFee,
         sessionId: selectedSession?.id || form.batch,
         batch: form.batch,
         preferredBatch: selectedSession?.name || form.batch,
@@ -670,7 +689,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
       </div>
       <div className="flex items-center justify-between gap-3 rounded-xl border border-[#F5B91B]/40 bg-amber-50 px-4 py-3 text-sm">
         <span className="font-semibold text-slate-700">Standard course fee</span>
-        <strong className="shrink-0 text-[#082B59]">Rs. {STANDARD_COURSE_FEE.toLocaleString()} <span className="text-xs font-semibold text-slate-500">(PKR)</span></strong>
+        <strong className="shrink-0 text-[#082B59]">Rs. {selectedCourseFee.toLocaleString()} <span className="text-xs font-semibold text-slate-500">(PKR)</span></strong>
       </div>
 
       <label className="block text-sm font-semibold text-slate-700">
@@ -762,10 +781,10 @@ function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
       <div className="mb-5 flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-xs font-bold text-emerald-700">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          {course.seats}
+          {course.remainingSeats === null ? course.seats : course.available && course.remainingSeats > 0 ? `${course.remainingSeats} Seats Available` : "Admissions Closed"}
         </span>
         <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-black text-[#082B59]">
-          Rs. {STANDARD_COURSE_FEE.toLocaleString()}
+          Rs. {Number(course.courseFee ?? STANDARD_COURSE_FEE).toLocaleString()}
         </span>
       </div>
 
@@ -839,6 +858,7 @@ export default function Home() {
   const [hideApplyShortcut, setHideApplyShortcut] = useState(false);
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState("");
+  const [adminCourses, setAdminCourses] = useState([]);
   const [developerOpen, setDeveloperOpen] = useState(false);
   const [slidePaused, setSlidePaused] = useState(false);
 
@@ -846,6 +866,53 @@ export default function Home() {
 
   const coursesRef = useRef(null);
   const footerRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    let requested = false;
+    const loadCatalog = () => {
+      if (requested || !active) return;
+      requested = true;
+      import("../lib/admissionsStore").then(({ loadAdminData, ensureAdminDataReady, subscribeAdminData }) => {
+        if (!active) return;
+        const applyCourses = (data = loadAdminData()) => {
+          if (active) setAdminCourses(Array.isArray(data.courses) ? data.courses : []);
+        };
+        applyCourses();
+        unsubscribe = subscribeAdminData(applyCourses);
+        void ensureAdminDataReady().then(applyCourses).catch(() => {});
+      }).catch(() => { requested = false; });
+    };
+    const section = coursesRef.current;
+    if (!section) return undefined;
+    let observer;
+    let onScroll;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) {
+          loadCatalog();
+          observer?.unobserve(section);
+        }
+      }, { rootMargin: "240px 0px", threshold: 0 });
+      observer.observe(section);
+    } else {
+      onScroll = () => {
+        if (section.getBoundingClientRect().top <= window.innerHeight + 240) {
+          loadCatalog();
+          window.removeEventListener("scroll", onScroll);
+        }
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+      onScroll();
+    }
+    return () => {
+      active = false;
+      observer?.disconnect();
+      if (onScroll) window.removeEventListener("scroll", onScroll);
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => setHeaderScrolled(window.scrollY > 25);
@@ -900,8 +967,17 @@ export default function Home() {
   }, [slidePaused]);
 
   const activeCategory = CATEGORIES.includes(category) ? category : "All";
+  const catalogCourses = useMemo(() => COURSES.map((course) => {
+    const catalogCourse = getCatalogCourse(course.title, adminCourses);
+    return {
+      ...course,
+      courseFee: Number(catalogCourse?.fee ?? STANDARD_COURSE_FEE),
+      remainingSeats: catalogCourse ? Math.max(0, Number(catalogCourse.seats || 0) - Number(catalogCourse.enrolled || 0)) : null,
+      available: catalogCourse?.available !== false,
+    };
+  }), [adminCourses]);
   const filteredCourses = useMemo(() => {
-    return COURSES.filter((course) => {
+    return catalogCourses.filter((course) => {
       const matchesCategory =
         activeCategory === "All" || course.category === activeCategory;
 
@@ -918,7 +994,7 @@ export default function Home() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [activeCategory, search]);
+  }, [activeCategory, catalogCourses, search]);
 
   const courseColumns = useMemo(() => {
     const columns = Array.from({ length: courseColumnCount }, () => []);
@@ -941,6 +1017,10 @@ export default function Home() {
   const openEnrollment = (course = "") => {
     setSelectedCourse(course);
     setEnrollOpen(true);
+    import("../lib/admissionsStore").then(({ loadAdminData, ensureAdminDataReady }) => {
+      setAdminCourses(loadAdminData().courses || []);
+      void ensureAdminDataReady().then(() => setAdminCourses(loadAdminData().courses || [])).catch(() => {});
+    }).catch(() => {});
   };
 
   const scrollToCourses = () => {
@@ -2066,6 +2146,7 @@ export default function Home() {
         </div>
         <EnrollmentForm
           selectedCourse={selectedCourse}
+          adminCourses={adminCourses}
           onClose={() => setEnrollOpen(false)}
         />
       </Modal>

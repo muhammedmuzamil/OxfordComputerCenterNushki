@@ -1,24 +1,8 @@
 import { useEffect, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
-import { ACADEMY_LAB_NAME, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
+import { DEFAULT_ACADEMY_COURSES, getCourseFee, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
 
-const COURSE_FEE = 1000;
-const SCHOOL_DAYS = "Monday to Friday";
-const FALLBACK_COURSES = [
-  { id: "C-01", name: "Basic Computer", duration: "3 Months", fee: COURSE_FEE },
-  { id: "C-02", name: "Graphic Designing", duration: "4 Months", fee: COURSE_FEE },
-  { id: "C-03", name: "Video Editing", duration: "3 Months", fee: COURSE_FEE },
-  { id: "C-04", name: "Web Development", duration: "6 Months", fee: COURSE_FEE },
-  { id: "C-05", name: "MS Office", duration: "2 Months", fee: COURSE_FEE },
-];
-
-const FALLBACK_BATCHES = [
-  { id: "BC-01", course: "Basic Computer", room: ACADEMY_LAB_NAME, sessionId: "boys-1", sessionName: "1 Boys Session", days: SCHOOL_DAYS, shift: "1 Boys Session", time: "09:00 AM - 11:00 AM", capacity: 25, enrolled: 0 },
-  { id: "GD-01", course: "Graphic Designing", room: ACADEMY_LAB_NAME, sessionId: "boys-1", sessionName: "1 Boys Session", days: SCHOOL_DAYS, shift: "1 Boys Session", time: "09:00 AM - 11:00 AM", capacity: 20, enrolled: 0 },
-  { id: "VE-01", course: "Video Editing", room: ACADEMY_LAB_NAME, sessionId: "females-1", sessionName: "1 Females Session", days: SCHOOL_DAYS, shift: "1 Females Session", time: "12:00 PM - 02:00 PM", capacity: 20, enrolled: 0 },
-  { id: "WD-01", course: "Web Development", room: ACADEMY_LAB_NAME, sessionId: "females-2", sessionName: "2 Females Session", days: SCHOOL_DAYS, shift: "2 Females Session", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
-  { id: "MO-01", course: "MS Office", room: ACADEMY_LAB_NAME, sessionId: "boys-1", sessionName: "1 Boys Session", days: SCHOOL_DAYS, shift: "1 Boys Session", time: "09:00 AM - 11:00 AM", capacity: 20, enrolled: 0 },
-];
+const FALLBACK_COURSES = DEFAULT_ACADEMY_COURSES;
 
 const TABS = [
   { id: "overview", label: "Overview", icon: "◈" },
@@ -154,31 +138,34 @@ export default function TeacherDashboard({
   const [showArchived, setShowArchived] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
   const [evaluationForm, setEvaluationForm] = useState({ score: "", status: "Not Evaluated", feedback: "" });
   const [assignmentForm, setAssignmentForm] = useState({ title: "", target: "All academy", dueDate: "", type: "Assignment", description: "" });
 
   useEffect(() => subscribeAdminData(setAdminData), []);
 
   useEffect(() => {
-    if (!selectedStudent) return undefined;
+    if (!selectedStudent && !pendingDelete) return undefined;
     const previousOverflow = document.body.style.overflow;
-    const onKeyDown = (event) => { if (event.key === "Escape") setSelectedStudent(null); };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setSelectedStudent(null);
+        setPendingDelete(null);
+      }
+    };
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [selectedStudent]);
+  }, [selectedStudent, pendingDelete]);
 
   const today = toLocalDateISO();
   const todayLabel = formatDate(today);
   const query = normalize(globalSearch);
   const courses = adminData.courses.length ? adminData.courses : FALLBACK_COURSES;
-  const batches = adminData.batches.length ? adminData.batches : FALLBACK_BATCHES.map((batch) => {
-    const session = adminData.sessions?.find((item) => item.id === batch.sessionId);
-    return session ? { ...batch, sessionName: session.name, shift: session.name, days: session.days, time: session.time } : batch;
-  });
+  const batches = adminData.batches;
   const students = adminData.students;
   const teachers = adminData.teachers;
   const notices = adminData.notices;
@@ -410,6 +397,16 @@ export default function TeacherDashboard({
     updateShared({ notices: notices.filter((notice) => notice.id !== id) });
   }
 
+  function confirmDeleteUpdate() {
+    if (!pendingDelete) return;
+    if (pendingDelete.source === "assignment") {
+      updateShared({ assignments: assignments.filter((item) => String(item.id) !== String(pendingDelete.id)) });
+    } else if (pendingDelete.source === "notice" && pendingDelete.sourceId) {
+      removeFacultyNotice(pendingDelete.sourceId);
+    }
+    setPendingDelete(null);
+  }
+
   function openClassNotice() {
     setAssignmentForm((current) => ({ ...current, type: "General" }));
     setActiveTab("updates");
@@ -519,7 +516,7 @@ export default function TeacherDashboard({
                         </div>
                         <p className="mt-3 text-xs text-slate-600">{batch.sessionName} · {batch.days} · {batch.time}</p>
                         <p className="mt-1 text-xs text-slate-500">Lab allocation: {batch.room || "To be assigned"}</p>
-                        <p className="mt-1 text-xs font-bold text-[#082B59]">Standard course fee: Rs. {COURSE_FEE.toLocaleString()}</p>
+                        <p className="mt-1 text-xs font-bold text-[#082B59]">Standard course fee: Rs. {getCourseFee(batch.course, courses).toLocaleString()}</p>
                         <button type="button" onClick={() => takeAttendance(batch)} className={`${standardButton} mt-4 w-full`}>Take Attendance</button>
                       </article>
                     ))}
@@ -557,7 +554,7 @@ export default function TeacherDashboard({
                   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-cyan-700">{batch.id} · {batch.sessionName} · {batch.days}</p><h3 className="mt-2 break-words text-lg font-black text-[#082B59]">{batch.course}</h3></div><span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-black ${isAssigned ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{isAssigned ? "Assigned" : "Academy batch"}</span></div>
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><InfoTile label="Schedule" value={batch.time} /><InfoTile label="Lab / Room" value={batch.room} /><InfoTile label="Enrolled" value={`${count} students`} /><InfoTile label="Capacity" value={`${batch.capacity || "—"} seats`} /></div>
                   <div className="mt-4 rounded-xl border border-cyan-100 bg-cyan-50/50 p-4"><div className="flex items-center justify-between gap-2"><label htmlFor={`progress-${batch.id}`} className="text-xs font-black text-[#082B59]">Syllabus completion</label><strong className="text-sm text-cyan-800">{completion}%</strong></div><input id={`progress-${batch.id}`} type="range" min="0" max="100" step="5" value={completion} onChange={(event) => setSyllabusPercent(batch.id, event.target.value)} className="mt-3 w-full accent-[#16B8E8]" aria-label={`${batch.course} syllabus completion`} /><div className="mt-2 flex justify-between text-[10px] font-semibold text-slate-400"><span>0%</span><span>100%</span></div></div>
-                  <p className="mt-3 text-xs font-bold text-slate-600">Course fee: Rs. {COURSE_FEE.toLocaleString()}</p>
+                  <p className="mt-3 text-xs font-bold text-slate-600">Course fee: Rs. {getCourseFee(batch.course, courses).toLocaleString()}</p>
                   <div className="mt-auto grid gap-2 pt-4 sm:grid-cols-2"><button type="button" onClick={() => viewBatchStudents(batch)} className={secondaryButton}>View Batch Students</button><button type="button" onClick={() => takeAttendance(batch)} className={standardButton}>Take Attendance</button></div>
                 </article>;
               })}
@@ -594,8 +591,8 @@ export default function TeacherDashboard({
               <label className="block text-xs font-bold text-slate-600">Filter by batch<select value={rosterBatchFilter} onChange={(event) => setRosterBatchFilter(event.target.value)} className={`${INPUT_CLASS} mt-1.5`}><option value="All">All batches</option>{batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}</select></label>
             </div>
             {visibleRoster.length ? <>
-              <div className="hidden overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm lg:block"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-4">Student</th><th className="px-4 py-4">Guardian / Phone</th><th className="px-4 py-4">Course / Batch</th><th className="px-4 py-4">Attendance</th><th className="px-4 py-4">Practical Evaluation</th><th className="px-4 py-4 text-right">Profile</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <tr key={student.id} className="transition hover:bg-slate-50"><td className="px-4 py-4"><p className="font-bold text-slate-800">{student.name}</p><p className="mt-1 text-xs text-slate-400">{student.id}</p></td><td className="px-4 py-4"><p className="text-sm">{student.father || "—"}</p><p className="mt-1 text-xs text-slate-500">{student.phone || "—"}</p></td><td className="px-4 py-4"><p className="text-sm font-semibold">{student.course}</p><p className="mt-1 text-xs text-slate-500">{student.batch}</p><p className="mt-1 text-[10px] font-bold text-[#082B59]">Rs. {COURSE_FEE.toLocaleString()}</p></td><td className="px-4 py-4 text-sm font-bold text-[#082B59]">{rate}%</td><td className="px-4 py-4"><StatusPill value={evaluation.status} /></td><td className="px-4 py-4 text-right"><button type="button" onClick={() => openStudentProfile(student)} className={secondaryButton}>Inspect</button></td></tr>; })}</tbody></table></div></div>
-              <div className="space-y-3 lg:hidden">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <article key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words font-black text-[#082B59]">{student.name}</h3><p className="mt-1 text-xs text-slate-500">{student.id}</p></div><StatusPill value={evaluation.status} /></div><div className="mt-3 grid grid-cols-2 gap-2"><InfoTile label="Guardian / Phone" value={`${student.father || "—"} · ${student.phone || "—"}`} /><InfoTile label="Course / Batch" value={`${student.course} · ${student.batch}`} /><InfoTile label="Attendance" value={`${rate}%`} /><InfoTile label="Course fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} /></div><button type="button" onClick={() => openStudentProfile(student)} className={`${secondaryButton} mt-3 w-full`}>Student Profile & Evaluation</button></article>; })}</div>
+              <div className="hidden overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm lg:block"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-4">Student</th><th className="px-4 py-4">Guardian / Phone</th><th className="px-4 py-4">Course / Batch</th><th className="px-4 py-4">Attendance</th><th className="px-4 py-4">Practical Evaluation</th><th className="px-4 py-4 text-right">Profile</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <tr key={student.id} className="transition hover:bg-slate-50"><td className="px-4 py-4"><p className="font-bold text-slate-800">{student.name}</p><p className="mt-1 text-xs text-slate-400">{student.id}</p></td><td className="px-4 py-4"><p className="text-sm">{student.father || "—"}</p><p className="mt-1 text-xs text-slate-500">{student.phone || "—"}</p></td><td className="px-4 py-4"><p className="text-sm font-semibold">{student.course}</p><p className="mt-1 text-xs text-slate-500">{student.batch}</p><p className="mt-1 text-[10px] font-bold text-[#082B59]">Rs. {getCourseFee(student.course, courses).toLocaleString()}</p></td><td className="px-4 py-4 text-sm font-bold text-[#082B59]">{rate}%</td><td className="px-4 py-4"><StatusPill value={evaluation.status} /></td><td className="px-4 py-4 text-right"><button type="button" onClick={() => openStudentProfile(student)} className={secondaryButton}>Inspect</button></td></tr>; })}</tbody></table></div></div>
+              <div className="space-y-3 lg:hidden">{visibleRoster.map((student) => { const history = Object.values(attendanceRecords).map((records) => records?.[student.id]).filter(Boolean); const present = history.filter((record) => record.status === "Present").length; const marked = history.filter((record) => ATTENDANCE_STATUSES.includes(record.status)).length; const rate = marked ? Math.round((present / marked) * 100) : 0; const evaluation = studentEvaluations[student.id] || { status: "Not Evaluated" }; return <article key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words font-black text-[#082B59]">{student.name}</h3><p className="mt-1 text-xs text-slate-500">{student.id}</p></div><StatusPill value={evaluation.status} /></div><div className="mt-3 grid grid-cols-2 gap-2"><InfoTile label="Guardian / Phone" value={`${student.father || "—"} · ${student.phone || "—"}`} /><InfoTile label="Course / Batch" value={`${student.course} · ${student.batch}`} /><InfoTile label="Attendance" value={`${rate}%`} /><InfoTile label="Course fee" value={`Rs. ${getCourseFee(student.course, courses).toLocaleString()}`} /></div><button type="button" onClick={() => openStudentProfile(student)} className={`${secondaryButton} mt-3 w-full`}>Student Profile & Evaluation</button></article>; })}</div>
             </> : <EmptyState title={students.length ? "No students match these filters" : "No enrolled students yet"} message={students.length ? "Adjust the course, batch, or search filter." : "Approved students from Admin Admissions will appear here automatically."} />}
           </section>
         )}
@@ -613,7 +610,7 @@ export default function TeacherDashboard({
             </form>
 
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><h3 className="text-lg font-black text-[#082B59]">Academy Feed</h3><label className="flex min-h-11 items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} className="h-4 w-4 accent-[#082B59]" />Show archived updates</label></div>
-            {visibleUpdates.length ? <div className="grid gap-4 xl:grid-cols-2">{visibleUpdates.map((item) => <article key={item.id} className={`rounded-[22px] border bg-white p-5 shadow-sm ${item.archived ? "border-slate-200 opacity-70" : "border-slate-200 transition hover:-translate-y-0.5 hover:shadow-md"}`}><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><StatusPill value={item.type} /><h3 className="mt-3 break-words text-lg font-black text-[#082B59]">{item.title}</h3></div>{item.source === "assignment" ? <button type="button" onClick={() => toggleAssignmentArchive(item.id)} className={secondaryButton}>{item.archived ? "Restore" : "Archive"}</button> : item.sourceId && item.author !== "Academy Administration" ? <button type="button" onClick={() => removeFacultyNotice(item.sourceId)} className="min-h-11 rounded-xl border border-rose-200 px-4 text-xs font-bold text-rose-700 hover:bg-rose-50">Delete</button> : null}</div><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{item.description}</p><div className="mt-4 grid gap-2 text-xs sm:grid-cols-3"><InfoTile label="Target" value={item.targetName} /><InfoTile label="Posted by" value={item.author} /><InfoTile label={item.dueDate ? "Due date" : "Posted"} value={item.dueDate ? formatDate(item.dueDate) : formatDate(item.date)} /></div></article>)}</div> : <EmptyState title="No assignments or notices" message="Post a class task or announcement above. Academy administration notices will appear here too." />}
+            {visibleUpdates.length ? <div className="grid gap-4 xl:grid-cols-2">{visibleUpdates.map((item) => <article key={item.id} className={`rounded-[22px] border bg-white p-5 shadow-sm ${item.archived ? "border-slate-200 opacity-70" : "border-slate-200 transition hover:-translate-y-0.5 hover:shadow-md"}`}><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><StatusPill value={item.type} /><h3 className="mt-3 break-words text-lg font-black text-[#082B59]">{item.title}</h3></div>{item.source === "assignment" ? <div className="flex flex-wrap gap-2"><button type="button" onClick={() => toggleAssignmentArchive(item.id)} className={secondaryButton}>{item.archived ? "Restore" : "Archive"}</button><button type="button" onClick={() => setPendingDelete(item)} className="min-h-11 rounded-xl border border-rose-200 px-4 text-xs font-bold text-rose-700 transition hover:bg-rose-50">Delete</button></div> : item.sourceId && item.author !== "Academy Administration" ? <button type="button" onClick={() => setPendingDelete(item)} className="min-h-11 rounded-xl border border-rose-200 px-4 text-xs font-bold text-rose-700 transition hover:bg-rose-50">Delete</button> : null}</div><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{item.description}</p><div className="mt-4 grid gap-2 text-xs sm:grid-cols-3"><InfoTile label="Target" value={item.targetName} /><InfoTile label="Posted by" value={item.author} /><InfoTile label={item.dueDate ? "Due date" : "Posted"} value={item.dueDate ? formatDate(item.dueDate) : formatDate(item.date)} /></div></article>)}</div> : <EmptyState title="No assignments or notices" message="Post a class task or announcement above. Academy administration notices will appear here too." />}
           </section>
         )}
 
@@ -623,7 +620,7 @@ export default function TeacherDashboard({
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Faculty Summary · {todayLabel}</p><p className="mt-1">رب زدني علماً · Learn • Grow • Excel</p></header>
           <h2 className="mt-5 text-xl font-bold">{teacherName} · {designation}</h2><p className="mt-1">{teacherEmail}</p>
           <h3 className="mt-5 font-bold">Teaching Schedule & Syllabus</h3>
-          <div className="mt-2 space-y-2">{scheduleBatches.map((batch) => <p key={batch.id}>{batch.id} · {batch.course} · {batch.days} · {batch.time} · {batch.room} · Syllabus {Number(syllabusProgress[batch.id] || 0)}% · Fee Rs. {COURSE_FEE.toLocaleString()}</p>)}</div>
+          <div className="mt-2 space-y-2">{scheduleBatches.map((batch) => <p key={batch.id}>{batch.id} · {batch.course} · {batch.days} · {batch.time} · {batch.room} · Syllabus {Number(syllabusProgress[batch.id] || 0)}% · Fee Rs. {getCourseFee(batch.course, courses).toLocaleString()}</p>)}</div>
           <h3 className="mt-5 font-bold">Today's Attendance</h3><p>{todayPresentCount} present of {todayMarkedCount} marked · {todayAttendanceRate}%</p>
           <h3 className="mt-5 font-bold">Active Notices & Assignments</h3><div className="mt-2 space-y-2">{allUpdates.filter((item) => !item.archived).map((item) => <p key={item.id}>{item.type}: {item.title} · {item.targetName} · {item.description}</p>)}{!allUpdates.some((item) => !item.archived) && <p>No active notices or assignments.</p>}</div>
         </section>
@@ -632,13 +629,26 @@ export default function TeacherDashboard({
       {selectedStudent && (
         <Modal title="Student Academic Profile & Evaluation" onClose={() => setSelectedStudent(null)}>
           <div className="mb-5 rounded-2xl bg-[#082B59] p-4 text-white sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold text-blue-200">{selectedStudent.id}</p><h3 className="mt-1 break-words text-xl font-black">{selectedStudent.name}</h3><p className="mt-1 text-sm text-blue-100">{selectedStudent.course} · {selectedStudent.batch}</p></div><StatusPill value={selectedEvaluation?.status || "Not Evaluated"} /></div></div>
-          <div className="grid gap-3 sm:grid-cols-2"><InfoTile label="Father / Guardian" value={selectedStudent.father} /><InfoTile label="Phone" value={selectedStudent.phone} /><InfoTile label="Qualification" value={selectedStudent.qualification} /><InfoTile label="Enrollment date" value={formatDate(selectedStudent.enrollmentDate || selectedStudent.admissionDate)} /><InfoTile label="Standard course fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} /><InfoTile label="Attendance history" value={`${selectedStudentPresent} present of ${selectedStudentAttendance.length} marked · ${selectedStudentAttendanceRate}%`} /></div>
+          <div className="grid gap-3 sm:grid-cols-2"><InfoTile label="Father / Guardian" value={selectedStudent.father} /><InfoTile label="Phone" value={selectedStudent.phone} /><InfoTile label="Qualification" value={selectedStudent.qualification} /><InfoTile label="Enrollment date" value={formatDate(selectedStudent.enrollmentDate || selectedStudent.admissionDate)} /><InfoTile label="Standard course fee" value={`Rs. ${getCourseFee(selectedStudent.course, courses).toLocaleString()}`} /><InfoTile label="Attendance history" value={`${selectedStudentPresent} present of ${selectedStudentAttendance.length} marked · ${selectedStudentAttendanceRate}%`} /></div>
           <form onSubmit={saveStudentEvaluation} className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <h3 className="font-black text-[#082B59]">Practical Lab Evaluation</h3>
             <div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-bold text-slate-600">Practical score (0–100)<input type="number" min="0" max="100" value={evaluationForm.score} onChange={(event) => setEvaluationForm((current) => ({ ...current, score: event.target.value }))} className={`${INPUT_CLASS} mt-1.5`} placeholder="Not scored" /></label><label className="block text-xs font-bold text-slate-600">Evaluation status<select value={evaluationForm.status} onChange={(event) => setEvaluationForm((current) => ({ ...current, status: event.target.value }))} className={`${INPUT_CLASS} mt-1.5`}>{EVALUATION_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label></div>
             <label className="block text-xs font-bold text-slate-600">Instructor feedback<textarea rows={4} value={evaluationForm.feedback} onChange={(event) => setEvaluationForm((current) => ({ ...current, feedback: event.target.value }))} className={`${INPUT_CLASS} mt-1.5 resize-y`} placeholder="Practical strengths, next steps, or feedback" /></label>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setSelectedStudent(null)} className="min-h-11 rounded-xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-600">Cancel</button><button type="submit" className={standardButton}>Save Evaluation</button></div>
           </form>
+        </Modal>
+      )}
+
+      {pendingDelete && (
+        <Modal title="Delete this update?" onClose={() => setPendingDelete(null)}>
+          <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4">
+            <p className="font-bold text-slate-800">Delete “{pendingDelete.title}” permanently?</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">This removes the {pendingDelete.source === "assignment" ? "assignment" : "faculty notice"} from the shared academy feed and saves the removal across tabs.</p>
+          </div>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setPendingDelete(null)} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50">Keep Update</button>
+            <button type="button" onClick={confirmDeleteUpdate} className="min-h-11 rounded-xl bg-rose-600 px-4 py-3 text-sm font-black text-white transition hover:bg-rose-700">Delete Update</button>
+          </div>
         </Modal>
       )}
     </div>

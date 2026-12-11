@@ -3,10 +3,14 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
 import {
   ACADEMY_LAB_NAME,
+  DEFAULT_ACADEMY_COURSES,
   DEFAULT_ACADEMY_SESSIONS,
   formatSessionTime,
+  getCourseFee,
+  getCourseRecord,
   hasStoredAdminDataField,
   ensureAdminDataReady,
+  deleteBatchRecord,
   deleteStudentRecord,
   loadAdminData,
   revokeAdmissionEnrollment,
@@ -25,176 +29,12 @@ function toLocalDateISO(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-const initialBatches = [
-  {
-    id: "BC-01",
-    course: "Basic Computer",
-    room: ACADEMY_LAB_NAME,
-    sessionId: "boys-1",
-    sessionName: DEFAULT_ACADEMY_SESSIONS[0].name,
-    days: SCHOOL_DAYS,
-    shift: DEFAULT_ACADEMY_SESSIONS[0].name,
-    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[0]),
-    capacity: 25,
-    enrolled: 0,
-  },
-  {
-    id: "GD-01",
-    course: "Graphic Designing",
-    room: ACADEMY_LAB_NAME,
-    sessionId: "boys-1",
-    sessionName: DEFAULT_ACADEMY_SESSIONS[0].name,
-    days: SCHOOL_DAYS,
-    shift: DEFAULT_ACADEMY_SESSIONS[0].name,
-    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[0]),
-    capacity: 20,
-    enrolled: 0,
-  },
-  {
-    id: "VE-01",
-    course: "Video Editing",
-    room: ACADEMY_LAB_NAME,
-    sessionId: "females-1",
-    sessionName: DEFAULT_ACADEMY_SESSIONS[1].name,
-    days: SCHOOL_DAYS,
-    shift: DEFAULT_ACADEMY_SESSIONS[1].name,
-    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[1]),
-    capacity: 20,
-    enrolled: 0,
-  },
-  {
-    id: "WD-01",
-    course: "Web Development",
-    room: ACADEMY_LAB_NAME,
-    sessionId: "females-2",
-    sessionName: DEFAULT_ACADEMY_SESSIONS[2].name,
-    days: SCHOOL_DAYS,
-    shift: DEFAULT_ACADEMY_SESSIONS[2].name,
-    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[2]),
-    capacity: 20,
-    enrolled: 0,
-  },
-  {
-    id: "MO-01",
-    course: "MS Office",
-    room: ACADEMY_LAB_NAME,
-    sessionId: "boys-1",
-    sessionName: DEFAULT_ACADEMY_SESSIONS[0].name,
-    days: SCHOOL_DAYS,
-    shift: DEFAULT_ACADEMY_SESSIONS[0].name,
-    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[0]),
-    capacity: 20,
-    enrolled: 0,
-  },
-];
+const initialBatches = [];
+const initialTeachers = [];
 
-const initialTeachers = [
-  {
-    id: "T-001",
-    name: "Muhammad Asif",
-    phone: "03005550101",
-    role: "Senior Instructor",
-    courses: ["Basic Computer", "Web Development"],
-    batch: "BC-01, WD-01",
-    days: SCHOOL_DAYS,
-    time: DEFAULT_SESSION_TIME,
-    qualification: "BS Computer Science",
-    status: "Active",
-    reviewRating: 4.8,
-    reviewNotes: "Strong lab instruction and consistent student feedback.",
-  },
-  {
-    id: "T-002",
-    name: "Sana Ahmed",
-    phone: "03005550102",
-    role: "Graphic Design Instructor",
-    courses: ["Graphic Designing"],
-    batch: "GD-01",
-    days: SCHOOL_DAYS,
-    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[1]),
-    qualification: "BFA Graphic Design",
-    status: "Active",
-    reviewRating: 4.7,
-    reviewNotes: "Excellent portfolio guidance and class preparation.",
-  },
-  {
-    id: "T-003",
-    name: "Bilal Shah",
-    phone: "03005550103",
-    role: "Media Instructor",
-    courses: ["Video Editing"],
-    batch: "VE-01",
-    days: SCHOOL_DAYS,
-    time: formatSessionTime(DEFAULT_ACADEMY_SESSIONS[2]),
-    qualification: "Diploma in Media Production",
-    status: "On Leave",
-    reviewRating: 4.5,
-    reviewNotes: "Reliable technical support in the Oxford Computer Lab.",
-  },
-];
+const initialCourses = DEFAULT_ACADEMY_COURSES.map((course) => ({ ...course }));
 
-const initialCourses = [
-  {
-    id: "C-01",
-    name: "Basic Computer",
-    duration: "3 Months",
-    fee: COURSE_FEE,
-    seats: 25,
-    enrolled: 0,
-    available: true,
-  },
-  {
-    id: "C-02",
-    name: "Graphic Designing",
-    duration: "4 Months",
-    fee: COURSE_FEE,
-    seats: 20,
-    enrolled: 0,
-    available: true,
-  },
-  {
-    id: "C-03",
-    name: "Video Editing",
-    duration: "3 Months",
-    fee: COURSE_FEE,
-    seats: 20,
-    enrolled: 0,
-    available: true,
-  },
-  {
-    id: "C-04",
-    name: "Web Development",
-    duration: "6 Months",
-    fee: COURSE_FEE,
-    seats: 20,
-    enrolled: 0,
-    available: true,
-  },
-  {
-    id: "C-05",
-    name: "MS Office",
-    duration: "2 Months",
-    fee: COURSE_FEE,
-    seats: 20,
-    enrolled: 0,
-    available: true,
-  },
-];
-
-const initialNotices = [
-  {
-    id: 1,
-    title: "Admissions Open",
-    message: "Admissions are open for new computer courses.",
-    date: "2026-12-10",
-  },
-  {
-    id: 2,
-    title: "Class Schedule",
-    message: "Please check your batch timetable for updated class timings.",
-    date: "2026-12-08",
-  },
-];
+const initialNotices = [];
 
 const tabs = [
   { id: "overview", label: "Overview", icon: "▦" },
@@ -269,6 +109,28 @@ function normalizeDashboardData(value) {
     const matchedBatch = batches.find((batch) => batch.id === String(value || ""));
     return matchedBatch ? sessionById.get(matchedBatch.sessionId) : sessions[index % sessions.length];
   };
+  const courses = recordList(source.courses).map((course) => ({
+    ...course,
+    id: textValue(course.id, "COURSE"),
+    name: textValue(course.name === "MS Office & Digital Productivity" ? "MS Office" : course.name, "Course"),
+    duration: textValue(course.duration),
+    fee: Number.isFinite(Number(course.fee)) && Number(course.fee) >= 0 ? Number(course.fee) : COURSE_FEE,
+    seats: Number.isFinite(Number(course.seats)) && Number(course.seats) >= 0 ? Math.floor(Number(course.seats)) : 20,
+    enrolled: Number.isFinite(Number(course.enrolled)) && Number(course.enrolled) >= 0 ? Math.floor(Number(course.enrolled)) : 0,
+    available: course.available !== false,
+  }));
+  for (const defaultCourse of initialCourses) {
+    if (!courses.some((course) => getCourseRecord(defaultCourse.name, [course]))) {
+      const usedIds = new Set(courses.map((course) => String(course.id)));
+      let id = defaultCourse.id;
+      let suffix = 1;
+      while (usedIds.has(id)) {
+        id = `${defaultCourse.id}-${suffix}`;
+        suffix += 1;
+      }
+      courses.push({ ...defaultCourse, id });
+    }
+  }
   const students = recordList(source.students).map((student, index) => {
     const actualBatch = student.batchId || student.batch;
     const batch = batches.find((item) => item.id === String(actualBatch || ""));
@@ -285,12 +147,13 @@ function normalizeDashboardData(value) {
       preferredBatch: session.name,
       qualification: textValue(student.qualification),
       dob: textValue(student.dob),
+      fee: getCourseFee(student.course, courses, Number(student.fee) || COURSE_FEE),
       feeStatus: student.feeStatus === "Paid" ? "Paid" : "Due",
       history: recordList(student.history).map((payment) => ({
         ...payment,
         id: textValue(payment.id, "Payment"),
         date: textValue(payment.date),
-        amount: Number(payment.amount || COURSE_FEE),
+        amount: Number.isFinite(Number(payment.amount)) ? Number(payment.amount) : getCourseFee(student.course, courses),
       })),
     };
   });
@@ -303,6 +166,7 @@ function normalizeDashboardData(value) {
       father: textValue(applicant.father || applicant.guardianName),
       phone: textValue(applicant.phone),
       course: textValue(applicant.course, "Course pending"),
+      fee: getCourseFee(applicant.course, courses, Number(applicant.fee) || COURSE_FEE),
       batch: session.name,
       sessionId: session.id,
       preferredBatch: session.name,
@@ -326,18 +190,11 @@ function normalizeDashboardData(value) {
       status: textValue(teacher.status, "Active"),
       reviewNotes: textValue(teacher.reviewNotes),
     }));
-  const courses = recordList(source.courses).map((course) => ({
-      ...course,
-      id: textValue(course.id, "COURSE"),
-      name: textValue(course.name === "MS Office & Digital Productivity" ? "MS Office" : course.name, "Course"),
-      duration: textValue(course.duration),
-      fee: COURSE_FEE,
-      seats: Number(course.seats || 0),
-      enrolled: Number(course.enrolled || 0),
-      available: course.available !== false,
-    }));
-  if (!courses.some((course) => course.name.trim().toLowerCase() === "ms office")) {
-    courses.push({ id: "C-05", name: "MS Office", duration: "2 Months", fee: COURSE_FEE, seats: 20, enrolled: 0, available: true });
+  for (const course of courses) {
+    course.enrolled = students.filter((student) => getCourseRecord(course.name, [
+      { name: student.course },
+      ...(Array.isArray(student.courses) ? student.courses.map((name) => ({ name })) : []),
+    ])).length;
   }
 
   return {
@@ -358,6 +215,10 @@ function normalizeDashboardData(value) {
       ? source.attendanceRecords
       : {},
   };
+}
+
+function studentFeeAmount(student, courses) {
+  return getCourseFee(student?.course, courses, Number(student?.fee) || COURSE_FEE);
 }
 
 function getAttendanceRows(attendanceRecords, students, dateFilter = "All", batchFilter = "All") {
@@ -554,10 +415,15 @@ export default function AdminDashboard({
 
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [selectedAdmission, setSelectedAdmission] = useState(null);
+  const [selectedBatch, setSelectedBatch] = useState(null);
   const [selectedTeacher, setSelectedTeacher] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [modal, setModal] = useState(null);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [actionNotice, setActionNotice] = useState(null);
+  const [courseForm, setCourseForm] = useState({ id: "", name: "", fee: String(COURSE_FEE), seats: "20" });
+  const [courseFormError, setCourseFormError] = useState("");
+  const [studentFormError, setStudentFormError] = useState("");
   const approvalLocks = useRef(new Set());
   const studentIdSequence = useRef(students.length);
   const [noticeForm, setNoticeForm] = useState({ title: "", message: "" });
@@ -566,7 +432,7 @@ export default function AdminDashboard({
     father: "",
     phone: "",
     course: "Basic Computer",
-    batch: "BC-01",
+    batch: "",
     qualification: "Matric",
     fee: String(COURSE_FEE),
   });
@@ -576,7 +442,7 @@ export default function AdminDashboard({
     phone: "",
     role: "Instructor",
     course: "Basic Computer",
-    batch: "BC-01",
+    batch: "",
     days: SCHOOL_DAYS,
     time: DEFAULT_SESSION_TIME,
     qualification: "",
@@ -590,7 +456,7 @@ export default function AdminDashboard({
     phone: "",
     role: "Instructor",
     course: "Basic Computer",
-    batch: "BC-01",
+    batch: "",
     days: SCHOOL_DAYS,
     time: DEFAULT_SESSION_TIME,
     qualification: "",
@@ -657,7 +523,9 @@ export default function AdminDashboard({
     setStudents(safeData.students);
     setBatches(safeData.batches);
     setSessions(safeData.sessions);
+    setTeachers(safeData.teachers);
     setCourses(safeData.courses);
+    setNotices(safeData.notices);
     setAttendanceRecords(safeData.attendanceRecords);
   }
 
@@ -844,6 +712,8 @@ export default function AdminDashboard({
     const applicant = savedData.admissions.find((item) => String(item.id) === String(id))
       || admissions.find((item) => String(item.id) === String(id));
     if (!applicant) return;
+    const currentCourses = savedData.courses.length ? savedData.courses : courses;
+    const applicantCourse = getCourseRecord(applicant.course, currentCourses);
 
     if (status === "Rejected" || status === "Revoked") {
       const result = revokeAdmissionEnrollment(id, status);
@@ -866,15 +736,24 @@ export default function AdminDashboard({
       !approvalLocks.current.has(id) &&
       !alreadyEnrolled
     ) {
+      const courseSeatLimit = Number(applicantCourse?.seats ?? 25);
+      const courseEnrolled = Number(applicantCourse?.enrolled ?? students.filter((student) => getCourseRecord(applicant.course, [{ name: student.course }])).length);
+      if (applicantCourse?.available === false || courseEnrolled >= courseSeatLimit) {
+        setActionNotice({
+          type: "error",
+          message: `${applicantCourse?.name || applicant.course} has reached its seat limit or is closed. Update its seats or reopen admissions before approving this request.`,
+        });
+        return;
+      }
       approvalLocks.current.add(id);
       const currentBatches = savedData.batches.length ? savedData.batches : batches;
-      const currentCourses = savedData.courses.length ? savedData.courses : courses;
-      const courseBatches = currentBatches.filter((batch) => batch.course === applicant.course);
+      const courseName = applicantCourse?.name || applicant.course;
+      const courseBatches = currentBatches.filter((batch) => getCourseRecord(courseName, [{ name: batch.course }]) !== null);
       const requestedSessionId = sessions.some((session) => session.id === applicant.sessionId)
         ? applicant.sessionId
         : sessions[0]?.id;
       let assignedBatch = courseBatches
-        .filter((batch) => batch.sessionId === requestedSessionId)
+        .filter((batch) => batch.sessionId === requestedSessionId && Number(batch.enrolled || 0) < Number(batch.capacity || 0))
         .slice().sort((left, right) => Number(left.enrolled || 0) - Number(right.enrolled || 0))[0];
       let nextBatches = [...currentBatches];
       if (!assignedBatch) {
@@ -887,13 +766,13 @@ export default function AdminDashboard({
           batchId = prefix + "-" + String(sequence).padStart(2, "0");
         }
         assignedBatch = {
-          id: batchId, course: applicant.course, room: ACADEMY_LAB_NAME,
+          id: batchId, course: courseName, room: ACADEMY_LAB_NAME,
           sessionId: session.id,
           sessionName: session.name,
           days: SCHOOL_DAYS,
           shift: session.name,
           time: session.time,
-          capacity: 25, enrolled: 0,
+          capacity: Math.max(1, Math.min(25, courseSeatLimit - courseEnrolled)), enrolled: 0,
         };
         nextBatches.push(assignedBatch);
       }
@@ -907,14 +786,14 @@ export default function AdminDashboard({
         phone: applicant.phone || "",
         dob: applicant.dob || "",
         qualification: applicant.qualification || "",
-        course: applicant.course,
+        course: courseName,
         batch: assignedBatch.id,
         batchId: assignedBatch.id,
         sessionId: assignedBatch.sessionId,
         preferredBatch: assignedBatch.sessionName,
         admissionDate: applicant.date || today,
         enrollmentDate: today,
-        fee: COURSE_FEE,
+        fee: getCourseFee(courseName, currentCourses),
         feeStatus: "Due",
         dueDate: today,
         history: [],
@@ -930,11 +809,13 @@ export default function AdminDashboard({
       setBatches(nextBatches);
       let nextCourses = currentCourses.map((course) =>
         course.name === enrolledStudent.course
-          ? { ...course, enrolled: Math.min(course.seats, Number(course.enrolled || 0) + 1) }
+          ? { ...course, enrolled: Number(course.enrolled || 0) + 1 }
           : course
       );
       if (!nextCourses.some((course) => course.name === enrolledStudent.course)) {
-        nextCourses = [...nextCourses, { id: "C-" + Date.now(), name: enrolledStudent.course, duration: "3 Months", fee: COURSE_FEE, seats: 25, enrolled: 1, available: true }];
+        let sequence = nextCourses.length + 1;
+        while (nextCourses.some((course) => course.id === `C-AUTO-${sequence}`)) sequence += 1;
+        nextCourses = [...nextCourses, { id: `C-AUTO-${sequence}`, name: enrolledStudent.course, duration: "3 Months", fee: getCourseFee(enrolledStudent.course, currentCourses), seats: courseSeatLimit, enrolled: 1, available: true }];
       }
       setCourses(nextCourses);
       saveAdminData({ batches: nextBatches, courses: nextCourses });
@@ -942,8 +823,9 @@ export default function AdminDashboard({
 
     const currentAdmissions = savedData.admissions.length ? savedData.admissions : admissions;
     const nextAdmissions = currentAdmissions.map((item) =>
-      item.id === id ? { ...item, status } : item
+      item.id === id ? { ...item, fee: getCourseFee(item.course, currentCourses), status } : item
     );
+    setActionNotice(null);
     setAdmissions(nextAdmissions);
     saveAdminData({ admissions: nextAdmissions });
     setSelectedAdmission((current) =>
@@ -961,6 +843,19 @@ export default function AdminDashboard({
     setModal(null);
   }
 
+  function handleDeleteBatch(batch = selectedBatch) {
+    if (!batch?.id) return;
+    const result = deleteBatchRecord(batch.id);
+    if (!result.deleted) return;
+    applyDataSnapshot(result.data);
+    setActionNotice({
+      type: "success",
+      message: `${batch.id} was removed. ${result.unassignedStudentIds.length} enrolled student${result.unassignedStudentIds.length === 1 ? " remains" : "s remain"} in the course roster as unassigned.`,
+    });
+    setSelectedBatch(null);
+    setModal(null);
+  }
+
   function markPaid(student) {
     if (!student || student.feeStatus !== "Due") return;
 
@@ -973,16 +868,17 @@ export default function AdminDashboard({
       .slice(2, 7)
       .toUpperCase()}`;
 
+    const amount = getCourseFee(student.course, courses, Number(student.fee) || COURSE_FEE);
     const payment = {
       id: receiptId,
-      amount: COURSE_FEE,
+      amount,
       date,
       timestamp: now.toLocaleString("en-PK"),
     };
 
     const updatedStudent = {
       ...student,
-      fee: COURSE_FEE,
+      fee: amount,
       feeStatus: "Paid",
       history: [...(student.history || []), payment],
     };
@@ -1000,27 +896,46 @@ export default function AdminDashboard({
   function addStudent(e) {
     e.preventDefault();
     if (!studentForm.name.trim() || !studentForm.phone.trim()) return;
+    const studentCourse = getCourseRecord(studentForm.course, courses);
+    if (studentCourse && (!studentCourse.available || studentCourse.enrolled >= studentCourse.seats)) {
+      setStudentFormError(`${studentCourse.name} has reached its seat limit or is closed. Update its seat limit or reopen admissions first.`);
+      return;
+    }
+    const assignedBatch = batches.find((batch) => batch.id === studentForm.batch);
+    if (!assignedBatch) {
+      setStudentFormError("Create and select a batch before adding a student.");
+      return;
+    }
+    if (assignedBatch && Number(assignedBatch.enrolled || 0) >= Number(assignedBatch.capacity || 0)) {
+      setStudentFormError(`${assignedBatch.id} is at capacity. Select another batch or update the batch capacity.`);
+      return;
+    }
+    setStudentFormError("");
 
     const newStudent = {
       ...studentForm,
       id: createStudentId(),
       dob: "",
       enrollmentDate: today,
-      fee: COURSE_FEE,
+      fee: getCourseFee(studentForm.course, courses),
       feeStatus: "Due",
       dueDate: today,
       history: [],
     };
 
     const nextStudents = [newStudent, ...students];
+    const nextBatches = batches.map((batch) => batch.id === newStudent.batch
+      ? { ...batch, enrolled: Number(batch.enrolled || 0) + 1 }
+      : batch);
     setStudents(nextStudents);
-    saveAdminData({ students: nextStudents });
+    setBatches(nextBatches);
+    saveAdminData({ students: nextStudents, batches: nextBatches });
     setStudentForm({
       name: "",
       father: "",
       phone: "",
       course: "Basic Computer",
-      batch: "BC-01",
+      batch: "",
       qualification: "Matric",
       fee: String(COURSE_FEE),
     });
@@ -1048,7 +963,7 @@ export default function AdminDashboard({
       phone: "",
       role: "Instructor",
       course: "Basic Computer",
-      batch: "BC-01",
+      batch: "",
       days: SCHOOL_DAYS,
       time: DEFAULT_SESSION_TIME,
       qualification: "",
@@ -1125,12 +1040,18 @@ export default function AdminDashboard({
   function addBatch(e) {
     e.preventDefault();
     if (!batchForm.id.trim()) return;
+    const normalizedId = batchForm.id.trim().toUpperCase();
+    if (batches.some((batch) => String(batch.id).trim().toUpperCase() === normalizedId)) {
+      setActionNotice({ type: "error", message: `Batch ID ${normalizedId} is already in use. Choose a unique ID.` });
+      return;
+    }
     const session = sessions.find((item) => item.id === batchForm.sessionId) || sessions[0];
 
     const nextBatches = [
       ...batches,
       {
         ...batchForm,
+        id: normalizedId,
         sessionId: session.id,
         sessionName: session.name,
         shift: session.name,
@@ -1180,6 +1101,35 @@ export default function AdminDashboard({
     saveAdminData({ courses: nextCourses });
   }
 
+  function openCourseEditor(course) {
+    setCourseForm({ id: course.id, name: course.name, fee: String(course.fee), seats: String(course.seats) });
+    setCourseFormError("");
+    setModal("editCourse");
+  }
+
+  function openAddStudent() {
+    setStudentFormError("");
+    setModal("addStudent");
+  }
+
+  function saveCourseSettings(event) {
+    event.preventDefault();
+    const fee = Number(courseForm.fee);
+    const seats = Number(courseForm.seats);
+    if (!courseForm.fee.trim() || !courseForm.seats.trim() || !Number.isFinite(fee) || fee < 0 || !Number.isInteger(seats) || seats < 0) {
+      setCourseFormError("Enter a valid non-negative fee and a whole-number seat limit.");
+      return;
+    }
+    const nextCourses = courses.map((course) => course.id === courseForm.id ? { ...course, fee, seats } : course);
+    const snapshot = normalizeDashboardData(saveAdminData({ courses: nextCourses }).data);
+    setCourses(snapshot.courses);
+    setStudents(snapshot.students);
+    setAdmissions(snapshot.admissions);
+    setSelectedStudent((current) => current ? snapshot.students.find((student) => student.id === current.id) || current : null);
+    setActionNotice({ type: "success", message: `${courseForm.name} fee and seat limit updated.` });
+    setModal(null);
+  }
+
   function removeNotice(noticeId) {
     const nextNotices = notices.filter((notice) => notice.id !== noticeId);
     setNotices(nextNotices);
@@ -1224,10 +1174,10 @@ export default function AdminDashboard({
     window.print();
   }
 
-  const totalDue = dueStudents.length * COURSE_FEE;
+  const totalDue = dueStudents.reduce((total, student) => total + studentFeeAmount(student, courses), 0);
 
   return (
-    <div className="min-h-screen bg-[#f3f6fb] text-slate-800">
+    <div className="admin-dashboard min-h-screen bg-[#f3f6fb] text-slate-800">
       <style>{`
         @keyframes fadeUp {
           from { opacity: 0; transform: translateY(12px); }
@@ -1415,7 +1365,7 @@ export default function AdminDashboard({
           </div>
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => setModal("addStudent")}
+              onClick={openAddStudent}
               className="rounded-xl bg-[#082B59] px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-950/10 transition hover:-translate-y-0.5 hover:bg-[#103d76]"
             >
               + Add Student
@@ -1476,6 +1426,12 @@ export default function AdminDashboard({
             onClick={() => setActiveTab("overview")}
           />
         </section>
+
+        {actionNotice && (
+          <div role="status" className={`mb-6 rounded-xl border px-4 py-3 text-sm ${actionNotice.type === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
+            {actionNotice.message}
+          </div>
+        )}
 
         {/* OVERVIEW */}
         {activeTab === "overview" && (
@@ -1566,7 +1522,9 @@ export default function AdminDashboard({
                         </button>
                         <button
                           onClick={() => updateAdmissionStatus(admission.id, "Approved")}
-                          className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+                          disabled={(() => { const course = getCourseRecord(admission.course, courses); return Boolean(course && (!course.available || course.enrolled >= course.seats)); })()}
+                          title="Approval requires an open course with remaining seats."
+                          className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Approve
                         </button>
@@ -1649,7 +1607,7 @@ export default function AdminDashboard({
               description="Search student records, inspect profiles and manage fee payments."
               action={
                 <button
-                  onClick={() => setModal("addStudent")}
+                  onClick={openAddStudent}
                   className="rounded-xl bg-[#082B59] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#103d76]"
                 >
                   + Add Student
@@ -1730,7 +1688,7 @@ export default function AdminDashboard({
                           <p className="text-sm font-semibold">{student.course}</p>
                           <p className="mt-1 text-xs text-slate-400">{student.batch}</p>
                         </td>
-                        <td className="px-5 py-4 text-sm font-bold">Rs. {COURSE_FEE.toLocaleString()}</td>
+                        <td className="px-5 py-4 text-sm font-bold">Rs. {studentFeeAmount(student, courses).toLocaleString()}</td>
                         <td className="px-5 py-4 text-sm text-slate-500">{student.dueDate || "—"}</td>
                         <td className="px-5 py-4"><StatusBadge status={student.feeStatus} /></td>
                         <td className="px-5 py-4">
@@ -1778,7 +1736,7 @@ export default function AdminDashboard({
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <InfoCell label="Course" value={student.course} />
                     <InfoCell label="Batch" value={student.batch} />
-                    <InfoCell label="Monthly fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} />
+                    <InfoCell label="Monthly fee" value={`Rs. ${studentFeeAmount(student, courses).toLocaleString()}`} />
                     <InfoCell label="Due date" value={student.dueDate} />
                   </div>
                   <div className="mt-4 flex gap-2">
@@ -1887,7 +1845,7 @@ export default function AdminDashboard({
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Room / Lab</span><b>{batch.room}</b></div>
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Days</span><b className="text-right">{batch.days}</b></div>
                         <div className="flex justify-between gap-3"><span className="text-slate-400">Time</span><b className="text-right">{batch.time}</b></div>
-                        <div className="flex justify-between gap-3 border-t border-slate-100 pt-3"><span className="text-slate-400">Course fee</span><b className="text-[#082B59]">Rs. {COURSE_FEE.toLocaleString()}</b></div>
+                        <div className="flex justify-between gap-3 border-t border-slate-100 pt-3"><span className="text-slate-400">Course fee</span><b className="text-[#082B59]">Rs. {getCourseFee(batch.course, courses).toLocaleString()}</b></div>
                       </div>
                       <div className="mt-5 border-t border-slate-100 pt-4">
                         <div className="mb-2 flex justify-between text-xs font-bold">
@@ -1901,6 +1859,14 @@ export default function AdminDashboard({
                           />
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedBatch(batch); setModal("confirmBatchDelete"); }}
+                        className="mt-4 min-h-11 w-full rounded-xl border border-rose-200 px-4 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50"
+                        aria-label={`Remove ${batch.id} batch`}
+                      >
+                        Remove Batch
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -2155,17 +2121,24 @@ export default function AdminDashboard({
                         </span>
                       </div>
                       <h3 className="mt-5 min-h-12 text-lg font-black leading-snug text-[#082B59]">{course.name}</h3>
-                      <p className="mt-2 text-xs text-slate-400">{course.duration} · Rs. {COURSE_FEE.toLocaleString()}</p>
+                      <p className="mt-2 text-xs text-slate-400">{course.duration} · Rs. {Number(course.fee).toLocaleString()}</p>
                       <div className="mt-5 rounded-xl bg-slate-50 p-3">
                         <div className="flex justify-between text-xs">
                           <span className="font-semibold text-slate-500">Seats remaining</span>
                           <b className="text-[#082B59]">{remaining}</b>
                         </div>
                         <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
-                          <div className="h-full rounded-full bg-cyan-500" style={{ width: `${Math.min(100, (course.enrolled / course.seats) * 100)}%` }} />
+                          <div className="h-full rounded-full bg-cyan-500" style={{ width: `${course.seats > 0 ? Math.min(100, (course.enrolled / course.seats) * 100) : 0}%` }} />
                         </div>
                         <p className="mt-2 text-[10px] text-slate-400">{course.enrolled} enrolled of {course.seats} seats</p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => openCourseEditor(course)}
+                        className="mt-4 w-full rounded-xl border border-cyan-200 bg-cyan-50 py-3 text-xs font-black text-cyan-800 transition hover:border-cyan-300 hover:bg-cyan-100"
+                      >
+                        Edit Fee &amp; Seats
+                      </button>
                       <button
                         onClick={() => toggleCourseAvailability(course.id)}
                         className={`mt-4 w-full rounded-xl py-3 text-xs font-black transition ${
@@ -2276,7 +2249,7 @@ export default function AdminDashboard({
             <InfoCell label="Phone" value={selectedStudent.phone} />
             <InfoCell label="Course" value={selectedStudent.course} />
             <InfoCell label="Batch" value={selectedStudent.batch} />
-            <InfoCell label="Monthly fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} />
+            <InfoCell label="Monthly fee" value={`Rs. ${studentFeeAmount(selectedStudent, courses).toLocaleString()}`} />
             <InfoCell label="Due date" value={selectedStudent.dueDate} />
             <div className="rounded-xl bg-slate-50 p-3">
               <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Fee status</p>
@@ -2294,7 +2267,7 @@ export default function AdminDashboard({
                       <p className="text-sm font-bold">{payment.id}</p>
                       <p className="mt-1 text-xs text-slate-400">{payment.date}</p>
                     </div>
-                    <p className="font-black text-emerald-700">Rs. {COURSE_FEE.toLocaleString()}</p>
+                    <p className="font-black text-emerald-700">Rs. {Number(payment.amount ?? studentFeeAmount(selectedStudent, courses)).toLocaleString()}</p>
                   </div>
                 ))}
               </div>
@@ -2349,6 +2322,39 @@ export default function AdminDashboard({
         </Modal>
       )}
 
+      {modal === "confirmBatchDelete" && selectedBatch && (
+        <Modal
+          title="Remove this batch?"
+          subtitle={`${selectedBatch.id} · ${selectedBatch.course}`}
+          onClose={() => { setSelectedBatch(null); setModal(null); }}
+        >
+          <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4">
+            <p className="font-bold text-slate-800">Remove {selectedBatch.id} from the active schedule?</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              {batches.filter((batch) => String(batch.id) === String(selectedBatch.id)).length > 1
+                ? "This ID is duplicated. Every matching batch row and its batch-linked records will be removed."
+                : "Enrolled students stay in the course roster and become unassigned. Batch attendance, syllabus progress, teacher assignment references, and batch-targeted assignments are removed."}
+            </p>
+          </div>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => { setSelectedBatch(null); setModal(null); }}
+              className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
+            >
+              Keep Batch
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDeleteBatch(selectedBatch)}
+              className="min-h-11 rounded-xl bg-rose-600 px-4 py-3 text-sm font-black text-white transition hover:bg-rose-700"
+            >
+              Remove Batch
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {/* ADMISSION DETAILS MODAL */}
       {modal === "admission" && selectedAdmission && (
         <Modal
@@ -2371,6 +2377,8 @@ export default function AdminDashboard({
             <InfoCell label="Date of birth" value={selectedAdmission.dob} />
             <InfoCell label="Qualification" value={selectedAdmission.qualification} />
             <InfoCell label="Applicant notes" value={selectedAdmission.notes} />
+            <InfoCell label="Course fee" value={`Rs. ${getCourseFee(selectedAdmission.course, courses, Number(selectedAdmission.fee) || COURSE_FEE).toLocaleString()}`} />
+            <InfoCell label="Seat availability" value={(() => { const course = getCourseRecord(selectedAdmission.course, courses); return course ? `${Math.max(0, course.seats - course.enrolled)} of ${course.seats} remaining` : "To be confirmed"; })()} />
             <InfoCell label="Preferred session" value={selectedAdmission.preferredBatch || selectedAdmission.batch} />
             <InfoCell label="Class days" value={selectedAdmission.days || SCHOOL_DAYS} />
             <InfoCell label="Session time" value={selectedAdmission.time || "To be confirmed"} />
@@ -2385,7 +2393,9 @@ export default function AdminDashboard({
                 <button
                   key={status}
                   onClick={() => updateAdmissionStatus(selectedAdmission.id, status)}
-                  className="rounded-xl border border-slate-200 px-3 py-3 text-xs font-bold transition hover:border-cyan-300 hover:bg-cyan-50"
+                  disabled={status === "Approved" && (() => { const course = getCourseRecord(selectedAdmission.course, courses); return Boolean(course && (!course.available || course.enrolled >= course.seats)); })()}
+                  title={status === "Approved" ? "Approval requires an open course with remaining seats." : undefined}
+                  className="rounded-xl border border-slate-200 px-3 py-3 text-xs font-bold transition hover:border-cyan-300 hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {status}
                 </button>
@@ -2422,7 +2432,7 @@ export default function AdminDashboard({
               <InfoCell label="Fee outstanding" value={`Rs. ${totalDue.toLocaleString()}`} />
               <InfoCell label="Fee collected today" value={`Rs. ${collectedToday.toLocaleString()}`} />
               <InfoCell label="Active faculty" value={activeTeachers.length} />
-              <InfoCell label="Standard course fee" value={`Rs. ${COURSE_FEE.toLocaleString()}`} />
+              <InfoCell label="Course fee schedule" value={courses.map((course) => `${course.name}: Rs. ${Number(course.fee).toLocaleString()}`).join(" · ")} />
               <InfoCell label="Attendance present" value={`${selectedStudentAttendance.filter((item) => item.status === "Present").length} / ${selectedStudentAttendance.length}`} />
             </div>
           </div>
@@ -2509,13 +2519,14 @@ export default function AdminDashboard({
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Course">
-                <select className={inputClass} value={studentForm.course} onChange={(e) => setStudentForm((v) => ({ ...v, course: e.target.value }))}>
+                <select className={inputClass} value={studentForm.course} onChange={(e) => { setStudentForm((v) => ({ ...v, course: e.target.value })); setStudentFormError(""); }}>
                   {courses.map((c) => <option key={c.id}>{c.name}</option>)}
                 </select>
               </Field>
               <Field label="Batch">
-                <select className={inputClass} value={studentForm.batch} onChange={(e) => setStudentForm((v) => ({ ...v, batch: e.target.value }))}>
-                  {batches.map((b) => <option key={b.id}>{b.id}</option>)}
+                <select className={inputClass} value={studentForm.batch} onChange={(e) => { setStudentForm((v) => ({ ...v, batch: e.target.value })); setStudentFormError(""); }}>
+                  {!batches.length && <option value="">Create a batch first</option>}
+                  {batches.map((b) => <option key={b.id} value={b.id}>{b.id}</option>)}
                 </select>
               </Field>
               <Field label="Qualification">
@@ -2526,13 +2537,14 @@ export default function AdminDashboard({
                   <option>Other</option>
                 </select>
               </Field>
-              <Field label="Standard course fee">
+              <Field label="Course fee">
                 <div className={`${inputClass} flex items-center justify-between bg-slate-50 font-black text-[#082B59]`}>
-                  <span>Rs. {COURSE_FEE.toLocaleString()}</span>
-                  <span className="text-xs font-semibold text-slate-500">PKR · fixed fee</span>
+                  <span>Rs. {getCourseFee(studentForm.course, courses).toLocaleString()}</span>
+                  <span className="text-xs font-semibold text-slate-500">PKR</span>
                 </div>
               </Field>
             </div>
+            {studentFormError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{studentFormError}</p>}
             <button type="submit" className="w-full rounded-xl bg-[#082B59] py-3.5 text-sm font-black text-white hover:bg-[#103d76]">
               Create Student Record
             </button>
@@ -2564,6 +2576,7 @@ export default function AdminDashboard({
               </Field>
               <Field label="Assigned batch">
                 <select className={inputClass} value={teacherForm.batch} onChange={(e) => setTeacherForm((v) => ({ ...v, batch: e.target.value }))}>
+                  {!batches.length && <option value="">Unassigned</option>}
                   {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course} · {batch.sessionName}</option>)}
                 </select>
               </Field>
@@ -2662,6 +2675,27 @@ export default function AdminDashboard({
             <button type="button" onClick={() => setModal(null)} className="min-h-11 rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
             <button type="button" onClick={archiveTeacher} className="min-h-11 rounded-xl bg-rose-600 px-5 py-3 text-sm font-black text-white transition hover:bg-rose-700">Confirm Remove</button>
           </div>
+        </Modal>
+      )}
+
+      {modal === "editCourse" && (
+        <Modal title="Edit Course Fee & Seats" subtitle={courseForm.name} onClose={() => setModal(null)}>
+          <form onSubmit={saveCourseSettings} className="space-y-4">
+            <Field label="Course name">
+              <input className={inputClass} value={courseForm.name} readOnly />
+            </Field>
+            <Field label="Course fee (PKR)">
+              <input type="number" min="0" step="1" className={inputClass} value={courseForm.fee} onChange={(event) => { setCourseForm((current) => ({ ...current, fee: event.target.value })); setCourseFormError(""); }} required />
+            </Field>
+            <Field label="Course seats">
+              <input type="number" min="0" step="1" className={inputClass} value={courseForm.seats} onChange={(event) => { setCourseForm((current) => ({ ...current, seats: event.target.value })); setCourseFormError(""); }} required />
+            </Field>
+            {courseFormError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{courseFormError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(null)} className="min-h-11 rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
+              <button type="submit" className="min-h-11 rounded-xl bg-[#082B59] px-5 py-3 text-sm font-black text-white transition hover:bg-[#103d76]">Save Course</button>
+            </div>
+          </form>
         </Modal>
       )}
 
