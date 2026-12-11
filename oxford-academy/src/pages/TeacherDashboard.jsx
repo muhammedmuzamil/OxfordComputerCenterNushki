@@ -332,8 +332,8 @@ export default function TeacherDashboard({
     try {
       const photoDataUrl = await compressProfileImage(file);
       setTeacherProfileForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
-    } catch (error) {
-      setPhotoError(error.message || "The selected photo could not be processed.");
+    } catch {
+      setPhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     }
   }
 

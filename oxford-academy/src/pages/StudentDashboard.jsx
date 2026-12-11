@@ -11,7 +11,8 @@ import MiniBarChart from "../components/MiniBarChart";
 import { compressProfileImage } from "../lib/media";
 import { sessionMatchesGender } from "../lib/sessionAudience";
 import { calculateReadiness, createReadinessQuestions } from "../lib/readiness";
-import { validateAdmissionDetails } from "../lib/admissionValidation";
+import { validateAdmissionDetails, validateProfileContact } from "../lib/admissionValidation";
+import { safeApplicationErrorMessage } from "../lib/safeErrors";
 import { createAdmissionRequest, createProfileEditRequest, DEFAULT_ACADEMY_COURSES, DEFAULT_ACADEMY_SESSIONS, getCourseFee, loadAdminData, subscribeAdminData } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
@@ -363,8 +364,8 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     try {
       const photoDataUrl = await compressProfileImage(file);
       setAdmissionForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
-    } catch (error) {
-      setAdmissionPhotoError(error.message || "The selected photo could not be processed.");
+    } catch {
+      setAdmissionPhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     }
   }
 
@@ -381,6 +382,8 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
       qualification: admissionForm.qualification,
       course: admissionForm.course,
       gender: admissionForm.gender,
+      notes: admissionForm.notes,
+      readinessAnswers,
     }, selectedSession);
     if (applicationReadiness.readinessPercent === null) issues.push("Answer all three course-readiness questions with at least 12 characters each.");
     setAdmissionValidationIssues(issues);
@@ -409,13 +412,17 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         readinessQuestions: readinessQuestions.map(({ id, prompt }) => ({ id, prompt })),
         readinessAnswers,
       });
+      if (result.validationErrors) {
+        setAdmissionValidationIssues(result.validationErrors);
+        return;
+      }
       setAdmissionMessage(`Application ${result.request.id} has been saved and submitted for review.`);
       setDialog(null);
       void result.syncPromise.then((sync) => {
         if (sync.synced) setAdmissionMessage(`Application ${result.request.id} has been synchronized with the academy.`);
       });
     } catch (error) {
-      setAdmissionError(error.message || "The application could not be submitted. Please try again.");
+      setAdmissionError(safeApplicationErrorMessage(error));
     } finally {
       setAdmissionSubmitting(false);
     }
@@ -439,16 +446,21 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     try {
       const photoDataUrl = await compressProfileImage(file);
       setProfileEditForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
-    } catch (error) {
-      setProfilePhotoError(error.message || "The selected photo could not be processed.");
+    } catch {
+      setProfilePhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     }
   }
 
   function submitProfileEdit(event) {
     event.preventDefault();
     if (!studentRecord) return;
-    if (!profileEditForm.father.trim() || !profileEditForm.phone.trim()) {
-      setProfileMessage("Enter both a guardian name and a contact number so the office can review the request.");
+    const contactIssues = validateProfileContact(profileEditForm.father, profileEditForm.phone);
+    if (contactIssues.length) {
+      setProfileMessage(contactIssues.join(" "));
+      return;
+    }
+    if (profileEditForm.reason.length > 2000) {
+      setProfileMessage("The note must be 2,000 characters or fewer.");
       return;
     }
     const result = createProfileEditRequest({
@@ -679,7 +691,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
             <label className="block text-xs font-bold text-slate-600">Father / guardian<input required value={admissionForm.father} onChange={(event) => { setAdmissionForm((current) => ({ ...current, father: event.target.value })); setAdmissionValidationIssues([]); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
             <label className="block text-xs font-bold text-slate-600">Date of birth<input required type="date" value={admissionForm.dob} onChange={(event) => { setAdmissionForm((current) => ({ ...current, dob: event.target.value })); setAdmissionValidationIssues([]); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
             <label className="block text-xs font-bold text-slate-600">Email for portal matching<input required type="email" value={admissionForm.email} readOnly className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm text-slate-700 outline-none" /></label>
-            <label className="block text-xs font-bold text-slate-600">Phone / contact<input required type="tel" value={admissionForm.phone} onChange={(event) => { setAdmissionForm((current) => ({ ...current, phone: event.target.value })); setAdmissionValidationIssues([]); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+            <label className="block text-xs font-bold text-slate-600">Phone / contact<input required type="tel" maxLength={18} value={admissionForm.phone} onChange={(event) => { setAdmissionForm((current) => ({ ...current, phone: event.target.value })); setAdmissionValidationIssues([]); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
             <label className="block text-xs font-bold text-slate-600">Gender<select required value={admissionForm.gender} onChange={changeApplicationGender} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400"><option value="">Choose gender</option><option value="Male">Male</option><option value="Female">Female</option></select></label>
             <label className="block text-xs font-bold text-slate-600">Course<select required value={admissionForm.course} onChange={(event) => { const course = event.target.value; setAdmissionForm((current) => ({ ...current, course, sessionId: "" })); setReadinessQuestions(createReadinessQuestions(course, readinessQuestions)); setReadinessAnswers({}); setAdmissionValidationIssues([]); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400"><option value="">Choose a course</option>{applicationCourses.map((course) => <option key={course.id || course.name} value={course.name}>{course.name}</option>)}</select></label>
             <label className="block text-xs font-bold text-slate-600">Preferred session<select required value={admissionForm.sessionId} onChange={(event) => { setAdmissionForm((current) => ({ ...current, sessionId: event.target.value })); setAdmissionValidationIssues([]); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400"><option value="">Choose matching session</option>{matchingApplicationSessions.map((session) => <option key={session.id} value={session.id}>{session.name} · {session.time}</option>)}</select></label>
@@ -687,7 +699,7 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
           </div>
           <ProfilePhotoPicker name={admissionForm.name || "Student"} gender={admissionForm.gender} avatarStyle={admissionForm.avatarStyle} photo={admissionForm.photoDataUrl} onAvatar={chooseAdmissionAvatar} onGallery={changeApplicationPhoto} error={admissionPhotoError} />
           <ReadinessCheck course={admissionForm.course} answers={readinessAnswers} questions={readinessQuestions} onChange={(question, value) => setReadinessAnswers((current) => ({ ...current, [question]: value }))} onRegenerate={() => { setReadinessQuestions(createReadinessQuestions(admissionForm.course, readinessQuestions)); setReadinessAnswers({}); setAdmissionValidationIssues([]); }} />
-          <label className="block text-xs font-bold text-slate-600">Additional details (optional)<textarea rows={2} value={admissionForm.notes} onChange={(event) => setAdmissionForm((current) => ({ ...current, notes: event.target.value }))} className="mt-1 w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+          <label className="block text-xs font-bold text-slate-600">Additional details (optional)<textarea rows={2} maxLength={2000} value={admissionForm.notes} onChange={(event) => setAdmissionForm((current) => ({ ...current, notes: event.target.value }))} className="mt-1 w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
           <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-bold text-[#082B59]">Course fee: Rs. {getCourseFee(admissionForm.course, courses).toLocaleString()}</p>
           {admissionValidationIssues.length > 0 && <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-900" role="alert" aria-live="assertive"><p>Please complete or correct these details before applying:</p><ul className="mt-2 list-disc space-y-1 pl-5">{admissionValidationIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div>}
           {admissionError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{admissionError}</p>}
@@ -700,9 +712,9 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         {profileMessage && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{profileMessage}</p>}
         <form onSubmit={submitProfileEdit} className="space-y-4">
           <label className="block text-xs font-bold text-slate-600">Father / guardian name<input required value={profileEditForm.father} onChange={(event) => setProfileEditForm((current) => ({ ...current, father: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
-          <label className="block text-xs font-bold text-slate-600">Phone / contact number<input required type="tel" value={profileEditForm.phone} onChange={(event) => setProfileEditForm((current) => ({ ...current, phone: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+          <label className="block text-xs font-bold text-slate-600">Phone / contact number<input required type="tel" maxLength={18} value={profileEditForm.phone} onChange={(event) => setProfileEditForm((current) => ({ ...current, phone: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
           <ProfilePhotoPicker name={studentName} gender={studentRecord.gender} avatarStyle={profileEditForm.avatarStyle} photo={profileEditForm.photoDataUrl} onAvatar={(avatarStyle) => setProfileEditForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={changeProfilePhoto} error={profilePhotoError} />
-          <label className="block text-xs font-bold text-slate-600">Note for the office <textarea rows={3} value={profileEditForm.reason} onChange={(event) => setProfileEditForm((current) => ({ ...current, reason: event.target.value }))} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Optional context for this correction" /></label>
+          <label className="block text-xs font-bold text-slate-600">Note for the office <textarea rows={3} maxLength={2000} value={profileEditForm.reason} onChange={(event) => setProfileEditForm((current) => ({ ...current, reason: event.target.value }))} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Optional context for this correction" /></label>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setDialog(null)} className={SECONDARY_BUTTON}>Cancel</button><button type="submit" className={PRIMARY_BUTTON}>Send for Review</button></div>
         </form>
       </Modal>}

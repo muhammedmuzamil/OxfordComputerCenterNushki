@@ -1,15 +1,29 @@
 import { createClient } from "@supabase/supabase-js";
 
 const environment = import.meta.env || {};
-const supabaseUrl = environment.VITE_SUPABASE_URL;
+const supabaseUrl = String(environment.VITE_SUPABASE_URL || "").trim();
 const supabaseKey = environment.VITE_SUPABASE_PUBLISHABLE_KEY
   || environment.VITE_SUPABASE_ANON_KEY;
 
-export const supabaseConfigured = Boolean(supabaseUrl && supabaseKey);
+function isSecureSupabaseUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:"
+      && Boolean(url.hostname)
+      && !url.username
+      && !url.password
+      && !url.search
+      && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+export const supabaseConfigured = Boolean(supabaseKey && isSecureSupabaseUrl(supabaseUrl));
 
 function missingConfigurationError() {
   return {
-    message: "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY).",
+    message: "Supabase is unavailable. Check the HTTPS project URL and public publishable/anon key configuration.",
     code: "SUPABASE_NOT_CONFIGURED",
   };
 }

@@ -14,7 +14,7 @@ export default function ReadinessCheck({ course, answers, questions, onChange, o
         {questions.map((question, index) => (
           <label key={question.id} className="block min-w-0 rounded-xl border border-cyan-100 bg-white p-2.5 text-xs font-semibold text-slate-700">
             <span className="mb-1.5 block leading-5">{index + 1}. {question.prompt}</span>
-            <textarea required minLength={12} rows={2} value={answers[question.id] || ""} onChange={(event) => onChange(question.id, event.target.value)} className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-cyan-400" placeholder="Explain in your own words (12+ characters)" aria-label={`Readiness answer ${index + 1}`} />
+            <textarea required minLength={12} maxLength={1200} rows={2} value={answers[question.id] || ""} onChange={(event) => onChange(question.id, event.target.value)} className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-cyan-400" placeholder="Explain in your own words (12+ characters)" aria-label={`Readiness answer ${index + 1}`} />
           </label>
         ))}
       </div>

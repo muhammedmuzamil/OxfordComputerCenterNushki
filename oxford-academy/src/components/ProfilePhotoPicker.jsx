@@ -83,8 +83,8 @@ export default function ProfilePhotoPicker({ name = "Profile", gender = "", phot
     setProcessingPhoto(true);
     try {
       await onGallery(file);
-    } catch (uploadError) {
-      setGalleryError(uploadError?.message || "The selected photo could not be processed.");
+    } catch {
+      setGalleryError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     } finally {
       setProcessingPhoto(false);
       setOpen(false);
@@ -112,7 +112,7 @@ export default function ProfilePhotoPicker({ name = "Profile", gender = "", phot
         <button type="button" onClick={() => galleryInputRef.current?.click()} disabled={processingPhoto} className="profile-photo-option profile-photo-gallery flex min-h-[68px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-cyan-400 bg-white px-2 py-2 text-[11px] font-bold text-[#082B59] transition hover:bg-cyan-50 disabled:cursor-wait disabled:opacity-60">
           <PlusIcon /><span>{processingPhoto ? "Processing…" : "Gallery"}</span>
         </button>
-        <input ref={galleryInputRef} type="file" accept="image/*" onChange={(event) => { void chooseGallery(event); }} className="sr-only" aria-label="Choose profile photo from gallery" />
+        <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void chooseGallery(event); }} className="sr-only" aria-label="Choose profile photo from gallery" />
       </div>}
       <p className="mt-2 text-[11px] leading-4 text-slate-500">Choose Male or Female Avatar, or add a compressed photo from Gallery.</p>
       {(error || galleryError) && <p className="mt-1 text-xs font-semibold text-rose-700" role="alert">{error || galleryError}</p>}

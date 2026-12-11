@@ -1,3 +1,5 @@
+import { sanitizePlainText, validateAdmissionDetails } from "./admissionValidation";
+
 const STORAGE_KEY = "oxford-academy:admin-data:v1";
 const CHANGE_EVENT = "oxford-academy:admin-data-changed";
 const COLLECTIONS = ["admissions", "students", "courses", "batches", "sessions", "teachers", "notices", "assignments", "profileEditRequests"];
@@ -34,6 +36,7 @@ let remoteAvailable = null;
 let hydrationPromise;
 let writeQueue = Promise.resolve();
 let supabaseModulePromise;
+let remoteRoleContextCache = { userId: "", expiresAt: 0, value: null };
 
 function getSupabaseModule() {
   if (!supabaseModulePromise) supabaseModulePromise = import("./supabaseClient");
@@ -58,6 +61,21 @@ function normalizeCourseFee(value, fallback = COURSE_FEE) {
 function normalizeSeatCount(value, fallback = 20) {
   const seats = Number(value);
   return Number.isFinite(seats) && seats >= 0 ? Math.floor(seats) : fallback;
+}
+
+function normalizeImageDataUrl(value) {
+  const image = String(value || "");
+  return image.length <= 260_000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(image)
+    ? image
+    : "";
+}
+
+function cleanAnswers(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).slice(0, 3).map(([key, answer]) => [
+    sanitizePlainText(key, 80),
+    sanitizePlainText(answer, 1200),
+  ]));
 }
 
 export function getCourseRecord(courseName, courses = []) {
@@ -244,12 +262,17 @@ function normalizeData(value) {
     return {
       ...admission,
       id: String(admission.id ?? "ADM-PENDING"),
-      name: String(admission.name || "Unnamed applicant"),
-      father: String(admission.father || admission.guardianName || ""),
-      phone: String(admission.phone || ""),
+      name: sanitizePlainText(admission.name || "Unnamed applicant", 100),
+      father: sanitizePlainText(admission.father || admission.guardianName || "", 100),
+      email: sanitizePlainText(admission.email, 254).toLowerCase(),
+      phone: sanitizePlainText(admission.phone, 18),
+      notes: sanitizePlainText(admission.notes, 2000),
+      qualification: sanitizePlainText(admission.qualification, 120),
+      photoDataUrl: normalizeImageDataUrl(admission.photoDataUrl),
+      avatarStyle: ["Male", "Female"].includes(admission.avatarStyle) ? admission.avatarStyle : "",
+      readinessAnswers: cleanAnswers(admission.readinessAnswers),
       course: String(legacyCourseName || "Course pending"),
       fee: normalizeCourseFee(catalogCourse?.fee ?? admission.fee, COURSE_FEE),
-      qualification: String(admission.qualification || ""),
       status: String(admission.status || "New"),
       sessionId: session.id,
       batch: session.name,
@@ -292,9 +315,12 @@ function normalizeData(value) {
     return {
       ...student,
       id: String(student.id || student.studentId || "OXF-PENDING"),
-      name: String(student.name || "Unnamed student"),
-      father: String(student.father || student.guardianName || ""),
-      phone: String(student.phone || ""),
+      name: sanitizePlainText(student.name || "Unnamed student", 100),
+      father: sanitizePlainText(student.father || student.guardianName || "", 100),
+      email: sanitizePlainText(student.email, 254).toLowerCase(),
+      phone: sanitizePlainText(student.phone, 18),
+      photoDataUrl: normalizeImageDataUrl(student.photoDataUrl),
+      avatarStyle: ["Male", "Female"].includes(student.avatarStyle) ? student.avatarStyle : "",
       course: normalizedCourse,
       fee: currentFee,
       batchId: hasDeletedBatch ? "" : student.batchId,
@@ -303,7 +329,7 @@ function normalizeData(value) {
         : student.batchId
           ? String(student.batchId)
         : batch?.id || (sessionValue || String(actualBatch || "").toLowerCase() === "evening" ? session.name : String(actualBatch || session.name)),
-      qualification: String(student.qualification || ""),
+      qualification: sanitizePlainText(student.qualification, 120),
       dob: String(student.dob || ""),
       feeStatus: student.feeStatus === "Paid" && !(rawHistory.length && !history.length) ? "Paid" : "Due",
       history,
@@ -330,8 +356,11 @@ function normalizeData(value) {
     return {
       ...teacher,
       id: String(teacher.id || "TEACHER"),
-      name: String(teacher.name || "Faculty member"),
-      phone: String(teacher.phone || ""),
+      name: sanitizePlainText(teacher.name || "Faculty member", 100),
+      email: sanitizePlainText(teacher.email, 254).toLowerCase(),
+      phone: sanitizePlainText(teacher.phone, 18),
+      photoDataUrl: normalizeImageDataUrl(teacher.photoDataUrl),
+      avatarStyle: ["Male", "Female"].includes(teacher.avatarStyle) ? teacher.avatarStyle : "",
       role: String(teacher.role || "Instructor"),
       courses: Array.isArray(teacher.courses)
         ? teacher.courses.map((course) => String(course || "").trim() === "MS Office & Digital Productivity" ? "MS Office" : String(course || "")).filter(Boolean)
@@ -339,9 +368,9 @@ function normalizeData(value) {
       batch: assignedBatch,
       days: SCHOOL_DAYS,
       time: assignedTimes.length ? assignedTimes.join(" · ") : sessions[0].time,
-      qualification: String(teacher.qualification || ""),
+      qualification: sanitizePlainText(teacher.qualification, 120),
       status: String(teacher.status || "Active"),
-      reviewNotes: String(teacher.reviewNotes || ""),
+      reviewNotes: sanitizePlainText(teacher.reviewNotes, 2000),
     };
   });
   const attendanceRecords = Object.fromEntries(
@@ -378,7 +407,9 @@ function normalizeData(value) {
     userEmail: String(request.userEmail || ""),
     requestedFather: String(request.requestedFather || ""),
     requestedPhone: String(request.requestedPhone || ""),
-    reason: String(request.reason || ""),
+    reason: sanitizePlainText(request.reason, 2000),
+    requestedPhotoDataUrl: normalizeImageDataUrl(request.requestedPhotoDataUrl),
+    currentPhotoDataUrl: normalizeImageDataUrl(request.currentPhotoDataUrl),
     status: String(request.status || "New"),
   }));
   return {
@@ -478,6 +509,73 @@ function remoteRows(field, value) {
   }));
 }
 
+function normalizeRole(role) {
+  const value = String(role || "").trim().toLowerCase();
+  if (["admin", "administrator"].includes(value)) return "admin";
+  if (["teacher", "faculty", "instructor"].includes(value)) return "teacher";
+  if (["student", "learner"].includes(value)) return "student";
+  return "";
+}
+
+async function getRemoteRoleContext(supabase) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData?.session?.user;
+  if (!user?.id) return { role: "public", userId: "", email: "", batchIds: new Set(), courseNames: new Set(), studentIds: new Set() };
+  if (remoteRoleContextCache.userId === user.id && remoteRoleContextCache.expiresAt > Date.now()) {
+    return remoteRoleContextCache.value;
+  }
+
+  const { data: profile, error } = await supabase.from("profiles").select("id, role").eq("id", user.id).maybeSingle();
+  if (error || profile?.id !== user.id) {
+    return { role: "", userId: user.id, email: String(user.email || "").trim().toLowerCase(), batchIds: new Set(), courseNames: new Set(), studentIds: new Set() };
+  }
+  const role = normalizeRole(profile.role);
+  const email = String(user.email || "").trim().toLowerCase();
+  const data = volatileData;
+  const linked = (record) => String(record?.userId || "") === user.id
+    || (email && String(record?.email || "").trim().toLowerCase() === email);
+  const teacher = role === "teacher" ? data.teachers.find(linked) : null;
+  const courseNames = new Set((teacher?.courses || [teacher?.course]).filter(Boolean).map((name) => String(name).trim().toLowerCase()));
+  const batchIds = new Set(String(teacher?.batch || "").split(",").map((id) => id.trim()).filter(Boolean));
+  if (teacher && !batchIds.size && courseNames.size) {
+    data.batches.filter((batch) => courseNames.has(String(batch.course || "").trim().toLowerCase())).forEach((batch) => batchIds.add(String(batch.id)));
+  }
+  const students = role === "teacher"
+    ? data.students.filter((student) => batchIds.has(String(student.batchId || student.batch || "")) || courseNames.has(String(student.course || "").trim().toLowerCase()))
+    : role === "student" ? data.students.filter(linked) : [];
+  const value = {
+    role,
+    userId: user.id,
+    email,
+    batchIds,
+    courseNames: role === "teacher" ? courseNames : new Set(students.map((student) => String(student.course || "").trim().toLowerCase()).filter(Boolean)),
+    studentIds: new Set(students.map((student) => String(student.id || student.studentId || ""))),
+  };
+  remoteRoleContextCache = { userId: user.id, expiresAt: Date.now() + 15_000, value };
+  return value;
+}
+
+function rowAllowedForRemoteSync(field, row, context) {
+  if (context.role === "admin") return true;
+  const payload = row.payload || {};
+  if (context.role === "student") {
+    if (field === "profileEditRequests") return payload.userId === context.userId;
+    if (field === "admissions") return payload.status === "New" || payload.status === "Pending"
+      ? payload.userId === context.userId || String(payload.email || "").trim().toLowerCase() === context.email
+      : false;
+    return false;
+  }
+  if (context.role !== "teacher") return false;
+  if (field === "attendanceRecords") {
+    const group = String(payload.groupId || "").split("::");
+    return context.batchIds.has(group[1]) || context.studentIds.has(String(payload.studentId || row.record_id?.split("::").at(-1) || ""));
+  }
+  if (field === "syllabusProgress") return context.batchIds.has(String(row.record_id || ""));
+  if (field === "studentEvaluations") return context.studentIds.has(String(row.record_id || ""));
+  if (field === "assignments") return payload.authorId === context.userId;
+  return false;
+}
+
 function queueRemotePatch(patch) {
   if (remoteAvailable === false) return;
   writeQueue = writeQueue.then(async () => {
@@ -487,9 +585,13 @@ function queueRemotePatch(patch) {
       return;
     }
     remoteAvailable = true;
+    const context = await getRemoteRoleContext(supabase);
+    if (!context.role) return;
     for (const [field, value] of Object.entries(patch)) {
       if (!COLLECTIONS.includes(field) && !OBJECTS.includes(field)) continue;
-      const rows = remoteRows(field, value).map((row) => ({ ...row, updated_at: new Date().toISOString() }));
+      const rows = remoteRows(field, value)
+        .filter((row) => rowAllowedForRemoteSync(field, row, context))
+        .map((row) => ({ ...row, updated_at: new Date().toISOString() }));
       const type = field === "attendanceRecords" ? "attendance"
         : field === "studentEvaluations" ? "studentEvaluation"
           : COLLECTIONS.includes(field) ? field.slice(0, -1) : field;
@@ -500,10 +602,13 @@ function queueRemotePatch(patch) {
         }
         // Reconcile removals only for the collection explicitly changed. RLS controls who may do this.
         if (COLLECTIONS.includes(field) || OBJECTS.includes(field)) {
-          const result = await supabase.from("academy_records").select("record_id").eq("record_type", type);
+          const result = await supabase.from("academy_records").select("record_id,payload").eq("record_type", type);
           if (result.error) throw result.error;
           const keep = new Set(rows.map((row) => row.record_id));
-          const stale = (result.data || []).map((row) => row.record_id).filter((id) => !keep.has(id));
+          const stale = (result.data || [])
+            .filter((row) => rowAllowedForRemoteSync(field, { record_id: row.record_id, payload: row.payload }, context))
+            .map((row) => row.record_id)
+            .filter((id) => !keep.has(id));
           if (stale.length) {
             const removed = await supabase.from("academy_records").upsert(
               stale.map((recordId) => ({ record_type: type, record_id: recordId, payload: { _deleted: true }, updated_at: new Date().toISOString() })),
@@ -839,14 +944,52 @@ export function revokeAdmissionEnrollment(admissionId, status = "Rejected") {
 }
 
 export function createAdmissionRequest(details) {
+  const current = readLocal();
+  const clean = {
+    name: sanitizePlainText(details?.name, 100),
+    father: sanitizePlainText(details?.father, 100),
+    email: sanitizePlainText(details?.email, 254).toLowerCase(),
+    userId: sanitizePlainText(details?.userId, 100),
+    phone: sanitizePlainText(details?.phone, 18),
+    dob: sanitizePlainText(details?.dob, 10),
+    gender: ["Male", "Female"].includes(details?.gender) ? details.gender : "",
+    photoDataUrl: normalizeImageDataUrl(details?.photoDataUrl),
+    avatarStyle: ["Male", "Female"].includes(details?.avatarStyle) ? details.avatarStyle : "",
+    course: sanitizePlainText(details?.course, 120),
+    courseTitle: sanitizePlainText(details?.courseTitle, 120),
+    fee: normalizeCourseFee(details?.fee),
+    qualification: sanitizePlainText(details?.qualification, 120),
+    notes: sanitizePlainText(details?.notes, 2000),
+    sessionId: sanitizePlainText(details?.sessionId, 100),
+    batch: sanitizePlainText(details?.batch, 120),
+    preferredBatch: sanitizePlainText(details?.preferredBatch, 120),
+    readinessPercent: Number.isFinite(Number(details?.readinessPercent)) ? Math.max(0, Math.min(100, Number(details.readinessPercent))) : null,
+    readinessStatus: sanitizePlainText(details?.readinessStatus, 60),
+    skillLevel: sanitizePlainText(details?.skillLevel, 60),
+    skillLevelAssessment: sanitizePlainText(details?.skillLevelAssessment, 500),
+    prerequisiteCourse: sanitizePlainText(details?.prerequisiteCourse, 120),
+    advanced: Boolean(details?.advanced),
+    answerScores: details?.answerScores && typeof details.answerScores === "object" ? details.answerScores : {},
+    readinessQuestions: Array.isArray(details?.readinessQuestions) ? details.readinessQuestions.slice(0, 3).map((question) => ({
+      id: sanitizePlainText(question?.id, 80), prompt: sanitizePlainText(question?.prompt, 300),
+    })) : [],
+    readinessAnswers: cleanAnswers(details?.readinessAnswers),
+  };
+  const selectedSession = current.sessions.find((session) => session.id === clean.sessionId)
+    || DEFAULT_ACADEMY_SESSIONS.find((session) => session.id === clean.sessionId);
+  const validationErrors = validateAdmissionDetails(clean, selectedSession);
+  if (clean.readinessPercent === null || clean.readinessQuestions.length !== 3
+    || clean.readinessQuestions.some((question) => !clean.readinessAnswers[question.id] || clean.readinessAnswers[question.id].length < 12)) {
+    validationErrors.push("Complete all three written readiness answers before submitting.");
+  }
+  if (validationErrors.length) return { validationErrors };
   const now = new Date();
   const date = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
   const request = {
-    ...details,
+    ...clean,
     id: "ADM-" + now.getTime() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
     date, submittedAt: now.toISOString(), submittedAtLabel: now.toLocaleString("en-PK"), status: "New",
   };
-  const current = readLocal();
   const result = saveLocal({ ...current, admissions: [request, ...current.admissions], _storedFields: [...new Set([...current._storedFields, "admissions"])] });
   let syncPromise = Promise.resolve({ configured: false, synced: false });
   if (remoteAvailable !== false) {
@@ -875,7 +1018,7 @@ export function createAdmissionRequest(details) {
 
 export function createProfileEditRequest(details) {
   const current = readLocal();
-  const userId = String(details?.userId || "");
+  const userId = sanitizePlainText(details?.userId, 100);
   const pending = current.profileEditRequests.find((request) =>
     userId && request.userId === userId && ["New", "Under Review"].includes(request.status)
   );
@@ -883,7 +1026,20 @@ export function createProfileEditRequest(details) {
 
   const now = new Date();
   const request = {
-    ...details,
+    userId,
+    userEmail: sanitizePlainText(details?.userEmail, 254).toLowerCase(),
+    studentId: sanitizePlainText(details?.studentId, 100),
+    studentName: sanitizePlainText(details?.studentName, 100),
+    currentFather: sanitizePlainText(details?.currentFather, 100),
+    currentPhone: sanitizePlainText(details?.currentPhone, 18),
+    requestedFather: sanitizePlainText(details?.requestedFather, 100),
+    requestedPhone: sanitizePlainText(details?.requestedPhone, 18),
+    currentGender: ["Male", "Female"].includes(details?.currentGender) ? details.currentGender : "",
+    currentPhotoDataUrl: normalizeImageDataUrl(details?.currentPhotoDataUrl),
+    requestedPhotoDataUrl: normalizeImageDataUrl(details?.requestedPhotoDataUrl),
+    currentAvatarStyle: ["Male", "Female"].includes(details?.currentAvatarStyle) ? details.currentAvatarStyle : "",
+    requestedAvatarStyle: ["Male", "Female"].includes(details?.requestedAvatarStyle) ? details.requestedAvatarStyle : "",
+    reason: sanitizePlainText(details?.reason, 2000),
     id: `PROFILE-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     submittedAt: now.toISOString(),
     status: "New",

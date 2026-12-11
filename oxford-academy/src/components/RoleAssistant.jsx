@@ -106,13 +106,13 @@ export default function RoleAssistant({ role = "public", context = {}, className
 
   function submit(event) {
     event.preventDefault();
-    const question = draft.trim();
+    const question = draft.trim().slice(0, 500);
     if (!question) return;
     setMessages((current) => [
       ...current,
       { id: `${Date.now()}-q`, sender: "You", text: question },
       { id: `${Date.now()}-a`, sender: "Academy Assistant", text: answerQuestion(role, question, context) },
-    ]);
+    ].slice(-40));
     setDraft("");
   }
 
@@ -130,7 +130,7 @@ export default function RoleAssistant({ role = "public", context = {}, className
           </div>
           <form onSubmit={submit} className="flex gap-2 border-t border-slate-200 bg-white p-3">
             <label className="sr-only" htmlFor={`assistant-input-${role}`}>Ask the academy assistant</label>
-            <input ref={inputRef} id={`assistant-input-${role}`} value={draft} onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Ask about courses or your portal" />
+            <input ref={inputRef} id={`assistant-input-${role}`} value={draft} maxLength={500} onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Ask about courses or your portal" />
             <button type="submit" disabled={!draft.trim()} aria-label="Send question" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#F5B91B] text-[#082B59] transition hover:bg-yellow-300 disabled:opacity-50"><PortalIcon name="arrow" size={18} /></button>
           </form>
         </section>

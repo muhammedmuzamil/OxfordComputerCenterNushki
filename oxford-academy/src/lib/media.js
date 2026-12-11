@@ -1,6 +1,20 @@
 const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 180 * 1024;
 const MAX_EDGE = 640;
+const MAX_PIXELS = 40_000_000;
+const SAFE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+async function hasMatchingRasterSignature(file) {
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const type = String(file.type || "").toLowerCase();
+  if (type === "image/jpeg") return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+  if (type === "image/png") return [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => header[index] === byte);
+  if (type === "image/webp") {
+    return String.fromCharCode(...header.slice(0, 4)) === "RIFF"
+      && String.fromCharCode(...header.slice(8, 12)) === "WEBP";
+  }
+  return false;
+}
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -40,14 +54,20 @@ function blobAsDataUrl(blob) {
 
 export async function compressProfileImage(file) {
   if (!file) return "";
-  if (!String(file.type || "").startsWith("image/")) {
-    throw new Error("Choose an image file to upload.");
+  if (!SAFE_IMAGE_TYPES.has(String(file.type || "").toLowerCase())) {
+    throw new Error("Choose a JPG, PNG, or WebP image.");
   }
-  if (file.size > MAX_SOURCE_BYTES) {
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_SOURCE_BYTES) {
     throw new Error("Choose an image smaller than 12 MB. It will be resized automatically for the portal.");
+  }
+  if (!await hasMatchingRasterSignature(file)) {
+    throw new Error("The selected file does not match a supported JPG, PNG, or WebP image.");
   }
 
   const image = await loadImage(await readFileAsDataUrl(file));
+  if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > MAX_PIXELS) {
+    throw new Error("Choose an image with dimensions below 40 megapixels.");
+  }
   const scale = Math.min(1, MAX_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));

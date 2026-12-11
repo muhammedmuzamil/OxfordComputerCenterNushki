@@ -801,8 +801,8 @@ export default function AdminDashboard({
     try {
       const photoDataUrl = await compressProfileImage(file);
       setForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
-    } catch (error) {
-      setProfilePhotoError(error.message || "The selected photo could not be processed.");
+    } catch {
+      setProfilePhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     }
   }
 

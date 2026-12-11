@@ -10,6 +10,7 @@ import { compressProfileImage } from "../lib/media";
 import { sessionMatchesGender } from "../lib/sessionAudience";
 import { calculateReadiness, createReadinessQuestions } from "../lib/readiness";
 import { validateAdmissionDetails } from "../lib/admissionValidation";
+import { safeApplicationErrorMessage } from "../lib/safeErrors";
 
 /* =========================================================
    OXFORD COMPUTER CENTER & OXFORD ACADEMY — NUSHKI
@@ -538,8 +539,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
     try {
       const photoDataUrl = await compressProfileImage(file);
       setForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
-    } catch (error) {
-      setPhotoError(error.message || "The selected photo could not be processed.");
+    } catch {
+      setPhotoError("Choose a JPG, PNG, or WebP image smaller than 12 MB.");
     }
   };
 
@@ -558,6 +559,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
       qualification: form.qualification,
       course: form.course,
       gender: form.gender,
+      notes: form.notes,
+      readinessAnswers,
     }, selectedSession);
     if (readiness.readinessPercent === null) issues.push("Answer all three course-readiness questions with at least 12 characters each.");
     setValidationIssues(issues);
@@ -587,6 +590,10 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         readinessQuestions: readinessQuestions.map(({ id, prompt }) => ({ id, prompt })),
         readinessAnswers,
       });
+      if (result.validationErrors) {
+        setValidationIssues(result.validationErrors);
+        return;
+      }
       setSubmittedRequest(result.request);
       const sync = await result.syncPromise;
       setPersistenceWarning(!result.persisted && !sync.synced);
@@ -596,7 +603,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
           ? "Your request is saved on this device. Online sync is unavailable right now; the academy can review it from this browser."
           : "Your request is saved on this device and will remain available in this browser.");
     } catch (error) {
-      setSubmissionError(error.message || "We could not submit your request. Please try again or contact the academy.");
+      setSubmissionError(safeApplicationErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -649,6 +656,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
             value={form.studentName}
             onChange={update}
             placeholder="Enter full name"
+            maxLength={100}
             className={fieldClass}
           />
         </label>
@@ -661,6 +669,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
             value={form.guardianName}
             onChange={update}
             placeholder="Guardian's name"
+            maxLength={100}
             className={fieldClass}
           />
         </label>
@@ -685,6 +694,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
             value={form.qualification}
             onChange={update}
             placeholder="e.g. Matric, Intermediate"
+            maxLength={120}
             className={fieldClass}
           />
         </label>
@@ -699,6 +709,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
             onChange={update}
             placeholder="03XXXXXXXXX"
             pattern="[0-9+\-\s]{10,16}"
+            maxLength={18}
             className={fieldClass}
           />
         </label>
@@ -712,6 +723,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
             value={form.email}
             onChange={update}
             placeholder="student@example.com"
+            maxLength={254}
             className={fieldClass}
           />
         </label>
@@ -792,6 +804,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
           onChange={update}
           placeholder="Add any details the academy should know"
           rows={3}
+          maxLength={2000}
           className={fieldClass}
         />
       </label>

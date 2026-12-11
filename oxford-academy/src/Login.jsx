@@ -1,5 +1,6 @@
 import { lazy, useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
+import { safeAuthErrorMessage } from './lib/safeErrors';
 import { getTrustedStaffRole, OAUTH_DASHBOARD_HANDOFF_KEY, resolveAccountRole } from './lib/accountRoles';
 import logo from './assets/oxford-logo.png';
 import DashboardErrorBoundary from './components/DashboardErrorBoundary';
@@ -174,7 +175,7 @@ export default function Login({ initialMode = 'login' }) {
         : lastError?.code === 'PGRST116'
           ? 'Your profile has not been created yet. Please try again in a moment or contact the school office.'
           : lastError
-            ? `Could not load your profile: ${lastError.message || 'Please try again.'}`
+            ? 'Could not load your profile securely. Check your connection and try again.'
             : 'Your profile has not been created yet. Please try again in a moment or contact the school office.';
       setProfileState({ userId, profile: loadedProfile, error: profileMessage });
     }
@@ -259,7 +260,7 @@ export default function Login({ initialMode = 'login' }) {
         }
       }
     } catch (err) {
-      setError(err?.message || 'Something went wrong. Please try again.');
+      setError(safeAuthErrorMessage(err, isSignup ? 'sign-up' : 'sign-in'));
     } finally {
       setBusy('');
     }
@@ -267,6 +268,12 @@ export default function Login({ initialMode = 'login' }) {
 
   async function handleOAuth(provider) {
     if (isBusy) return;
+
+    const localDevelopmentHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+    if (window.location.protocol !== 'https:' && !localDevelopmentHost) {
+      setError('Sign-in requires a secure HTTPS page. Open the academy using its HTTPS address.');
+      return;
+    }
 
     setError('');
     setInfo('');
@@ -290,7 +297,7 @@ export default function Login({ initialMode = 'login' }) {
       } catch {
         // Ignore storage errors; the sign-in error remains visible below.
       }
-      setError(err?.message || `Could not continue with ${provider}. Please try again.`);
+      setError(safeAuthErrorMessage(err, 'oauth'));
       setBusy('');
     }
   }
@@ -312,7 +319,7 @@ export default function Login({ initialMode = 'login' }) {
         window.location.assign('/');
       }
     } catch (err) {
-      setError(err?.message || 'Could not sign out. Please try again.');
+      setError(safeAuthErrorMessage(err, 'sign-out'));
     } finally {
       setBusy('');
     }

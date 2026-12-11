@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { OAUTH_DASHBOARD_HANDOFF_KEY, resolveAccountRole } from "../lib/accountRoles";
 import DashboardErrorBoundary from "../components/DashboardErrorBoundary";
+import { safeAuthErrorMessage } from "../lib/safeErrors";
 
 const AdminDashboard = lazy(() => import("./AdminDashboard"));
 const Home = lazy(() => import("./Home"));
@@ -138,7 +139,7 @@ function PublicLanding() {
       clearOAuthDashboardHandoff();
       setLandingState("home");
     } catch (error) {
-      setSignOutError(error?.message || "Could not sign out. Please try again.");
+      setSignOutError(safeAuthErrorMessage(error, "sign-out"));
     } finally {
       setIsSigningOut(false);
     }
