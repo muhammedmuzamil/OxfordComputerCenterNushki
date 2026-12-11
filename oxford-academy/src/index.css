@@ -1,21 +1,128 @@
 @import "tailwindcss";
 
-/* Keep the light palette untouched while giving every primary experience a
-   coordinated, high-contrast dark appearance when the device prefers it. */
-@media (prefers-color-scheme: dark) {
-  :root,
-  body {
+/* Shared, low-specificity polish for the public site and role dashboards. */
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.portal-shell {
+  --portal-navy: #082b59;
+  --portal-gold: #f5b91b;
+  --portal-cyan: #16b8e8;
+  min-width: 0;
+  width: 100%;
+  overflow-x: clip;
+  background-color: #f6f8fc;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.portal-shell :is(button, a, input, select, textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.portal-shell :is(button, a) {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.portal-shell :is(button, a):focus-visible,
+.portal-shell :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--portal-cyan);
+  outline-offset: 3px;
+}
+
+.portal-shell :is(input, select, textarea) {
+  max-width: 100%;
+}
+
+.portal-dashboard-header {
+  isolation: isolate;
+}
+
+.portal-dashboard-tabs {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.portal-dashboard-tabs button,
+.portal-search-panel,
+.portal-search-results {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.portal-dashboard-footer {
+  border-color: rgb(148 163 184 / 28%);
+}
+
+.portal-shell .home-course-card,
+.portal-shell:is(.admin-dashboard, .teacher-dashboard, .student-dashboard) article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.portal-shell .home-course-card {
+  align-self: start;
+  min-height: 450px;
+  border-radius: 20px;
+  box-shadow: 0 8px 24px rgb(8 43 89 / 5%);
+  scroll-margin-top: 7rem;
+}
+
+.portal-shell:is(.admin-dashboard, .teacher-dashboard, .student-dashboard) main {
+  min-width: 0;
+  width: 100%;
+}
+
+.portal-shell:is(.admin-dashboard, .teacher-dashboard, .student-dashboard) article {
+  border-radius: 20px;
+  box-shadow: 0 5px 18px rgb(8 43 89 / 4%);
+}
+
+.portal-shell:is(.admin-dashboard, .teacher-dashboard, .student-dashboard) :is(table, form, section) {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .portal-shell .home-course-card {
+    padding: 1.125rem;
+    min-height: 0;
+  }
+
+  .portal-shell:is(.admin-dashboard, .teacher-dashboard, .student-dashboard) main {
+    padding-top: 1.25rem;
+    padding-bottom: 1.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-shell,
+  .portal-shell *,
+  .portal-shell *::before,
+  .portal-shell *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Dark surfaces are opt-in through the saved theme toggle. */
+html.dark-theme,
+html.dark-theme body {
     color-scheme: dark;
     background: #050816;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) {
     color-scheme: dark;
     color: #e2e8f0 !important;
     background-color: #050816 !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is(
       [class~="bg-white"],
       [class~="bg-slate-50"],
@@ -36,118 +143,175 @@
     background-color: #0b1b30 !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="bg-slate-50/"], [class*="bg-slate-100/"]) {
     background-color: #10243b !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .ox-glass {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .ox-glass {
     border-color: #243952 !important;
     background-color: rgb(5 18 36 / 94%) !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
     color: #f1f5f9 !important;
     border-color: #34465e !important;
     background-color: #09182b !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) input::placeholder,
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) textarea::placeholder {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) input::placeholder,
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) textarea::placeholder {
     color: #91a3bb !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="text-[#082B59]"], [class~="text-slate-900"], [class~="text-slate-800"]) {
     color: #f1f5f9 !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class~="text-slate-700"] {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class~="text-slate-700"] {
     color: #d7e0ec !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class~="text-slate-600"] {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class~="text-slate-600"] {
     color: #c1cddd !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class~="text-slate-500"], [class~="text-slate-400"]) {
     color: #9aacc2 !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="border-slate-100"], [class*="border-slate-200"]) {
     border-color: #26384f !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class*="border-slate-300"] {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class*="border-slate-300"] {
     border-color: #42536b !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="bg-emerald-50"], [class*="bg-green-50"]) {
     color: #a7f3d0 !important;
     border-color: #16634f !important;
     background-color: #10382f !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class*="bg-rose-50"] {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class*="bg-rose-50"] {
     color: #fecdd3 !important;
     border-color: #713344 !important;
     background-color: #3b1d2b !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="bg-amber-50"], [class*="bg-yellow-50"]) {
     color: #fde68a !important;
     border-color: #715522 !important;
     background-color: #3b2b12 !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="bg-cyan-50"], [class*="bg-sky-50"], [class*="bg-blue-50"]) {
     color: #bae6fd !important;
     border-color: #15516a !important;
     background-color: #102d42 !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="text-cyan-700"], [class*="text-cyan-800"], [class*="text-sky-700"], [class*="text-blue-700"]) {
     color: #7dd3fc !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="text-emerald-700"], [class*="text-green-700"]) {
     color: #6ee7b7 !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class*="text-rose-700"] {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) [class*="text-rose-700"] {
     color: #fda4af !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
     :is([class*="text-amber-700"], [class*="text-yellow-700"]) {
     color: #fcd34d !important;
   }
 
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) button:focus-visible,
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) a:focus-visible,
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) input:focus-visible,
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) select:focus-visible,
-  :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) textarea:focus-visible {
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) button:focus-visible,
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) a:focus-visible,
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) input:focus-visible,
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) select:focus-visible,
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) textarea:focus-visible {
     outline: 2px solid #38bdf8;
     outline-offset: 2px;
   }
 
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+    :is([class*="bg-[#F5B91B]"], [class*="bg-yellow-300"])[class*="text-[#082B59]"] {
+    color: #082b59 !important;
+  }
+
+  html.dark-theme .portal-dashboard-header {
+    border-color: #26384f !important;
+    background-color: rgb(5 18 36 / 96%) !important;
+    color: #f1f5f9 !important;
+  }
+
+  html.dark-theme .portal-dashboard-header .portal-header-theme-toggle {
+    border-color: #34465e !important;
+    background-color: #10243b !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark-theme .portal-dashboard-footer {
+    border-color: #26384f !important;
+  }
+
+  html.dark-theme .portal-dashboard-tabs button:not([aria-current="page"]) {
+    border: 1px solid #26384f;
+    background: #10243b;
+    color: #d7e0ec;
+  }
+
+  html.dark-theme .portal-dashboard-tabs button:not([aria-current="page"]):hover {
+    background: #17314f;
+  }
+
+  html.dark-theme .portal-search-panel,
+  html.dark-theme .portal-search-results {
+    border-color: #26384f !important;
+    background-color: #0b1b30 !important;
+  }
+
+  html.dark-theme .portal-search-panel label {
+    border-color: #34465e;
+    background-color: #09182b;
+  }
+
+  html.dark-theme .portal-search-results button:hover {
+    background-color: #102d42;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+    :is([class~="bg-violet-50"], [class~="bg-purple-50"]) {
+    color: #ddd6fe !important;
+    border-color: #3b315e !important;
+    background-color: #24203b !important;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard)
+    :is([class*="text-violet-700"], [class*="text-purple-700"]) {
+    color: #c4b5fd !important;
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) *,
-    :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) *::before,
-    :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) *::after {
+    html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) *,
+    html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) *::before,
+    html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) *::after {
       scroll-behavior: auto !important;
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
-}

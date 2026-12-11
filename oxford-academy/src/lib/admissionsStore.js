@@ -1,6 +1,6 @@
 const STORAGE_KEY = "oxford-academy:admin-data:v1";
 const CHANGE_EVENT = "oxford-academy:admin-data-changed";
-const COLLECTIONS = ["admissions", "students", "courses", "batches", "sessions", "teachers", "notices", "assignments"];
+const COLLECTIONS = ["admissions", "students", "courses", "batches", "sessions", "teachers", "notices", "assignments", "profileEditRequests"];
 const OBJECTS = ["attendanceRecords", "syllabusProgress", "studentEvaluations"];
 const SEEDED_BATCH_IDS = new Set(["BC-01", "GD-01", "VE-01", "WD-01", "MO-01"]);
 const SEEDED_TEACHER_IDS = new Set(["T-001", "T-002", "T-003"]);
@@ -68,6 +68,47 @@ export function getCourseRecord(courseName, courses = []) {
 export function getCourseFee(courseName, courses = [], fallback = COURSE_FEE) {
   const course = getCourseRecord(courseName, courses);
   return course ? normalizeCourseFee(course.fee, fallback) : fallback;
+}
+
+export function createCustomCourse(details) {
+  const current = readLocal();
+  const name = String(details?.name || "").trim().replace(/\s+/g, " ");
+  if (!name) return { error: "Enter a course name." };
+  if (getCourseRecord(name, current.courses)) return { error: "A course with this name already exists." };
+  const now = Date.now();
+  const course = {
+    id: `CUSTOM-COURSE-${now}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    name,
+    duration: String(details.duration || "To be announced").trim(),
+    fee: normalizeCourseFee(details.fee),
+    seats: normalizeSeatCount(details.seats, 20),
+    enrolled: 0,
+    available: true,
+    custom: true,
+  };
+  const result = saveAdminData({ courses: [...current.courses, course] });
+  return { course: result.data.courses.find((item) => item.id === course.id) || course, persisted: result.persisted };
+}
+
+export function deleteCustomCourse(courseId) {
+  const current = readLocal();
+  const course = current.courses.find((item) => String(item.id) === String(courseId));
+  if (!course || !String(course.id).startsWith("CUSTOM-COURSE-")) {
+    return { error: "Only custom courses can be removed from the catalog." };
+  }
+  const name = normalizeCourseName(course.name);
+  const hasCourse = (value) => normalizeCourseName(value) === name;
+  const blockers = [
+    current.students.some((student) => hasCourse(student.course) || (student.courses || []).some(hasCourse)),
+    current.admissions.some((admission) => hasCourse(admission.course) && !["Rejected", "Revoked"].includes(admission.status)),
+    current.batches.some((batch) => hasCourse(batch.course)),
+    current.teachers.some((teacher) => hasCourse(teacher.course) || (teacher.courses || []).some(hasCourse)),
+    current.assignments.some((assignment) => assignment.targetType === "course" && (hasCourse(assignment.targetId) || hasCourse(assignment.targetName))),
+  ].some(Boolean);
+  if (blockers) return { error: "This course is in use by a student, admission, batch, faculty assignment, or class update. Reassign those records first." };
+  const nextCourses = current.courses.filter((item) => String(item.id) !== String(courseId));
+  const result = saveAdminData({ courses: nextCourses });
+  return { course, persisted: result.persisted };
 }
 
 function formatClock(value) {
@@ -329,12 +370,24 @@ function normalizeData(value) {
   const notices = pruneRecords("notices", source.notices, (notice) => isSeededNotice(notice) || isTestRecord(notice));
   const assignments = pruneRecords("assignments", source.assignments, (assignment) => isTestRecord(assignment)
     || (assignment.targetType === "batch" && deletedRecordIds.batches.has(String(assignment.targetId || ""))));
+  const profileEditRequests = pruneRecords("profileEditRequests", source.profileEditRequests, isTestRecord).map((request) => ({
+    ...request,
+    id: String(request.id || "PROFILE-REQUEST"),
+    studentId: String(request.studentId || ""),
+    userId: String(request.userId || ""),
+    userEmail: String(request.userEmail || ""),
+    requestedFather: String(request.requestedFather || ""),
+    requestedPhone: String(request.requestedPhone || ""),
+    reason: String(request.reason || ""),
+    status: String(request.status || "New"),
+  }));
   return {
     ...Object.fromEntries(COLLECTIONS.map((key) => [key, Array.isArray(source[key]) ? source[key] : []])),
     admissions,
     students,
     notices,
     assignments,
+    profileEditRequests,
     batches,
     sessions,
     teachers,
@@ -812,6 +865,25 @@ export function createAdmissionRequest(details) {
     });
   }
   return { request, persisted: result.persisted, syncPromise };
+}
+
+export function createProfileEditRequest(details) {
+  const current = readLocal();
+  const userId = String(details?.userId || "");
+  const pending = current.profileEditRequests.find((request) =>
+    userId && request.userId === userId && ["New", "Under Review"].includes(request.status)
+  );
+  if (pending) return { request: pending, duplicate: true, persisted: true };
+
+  const now = new Date();
+  const request = {
+    ...details,
+    id: `PROFILE-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    submittedAt: now.toISOString(),
+    status: "New",
+  };
+  const result = saveAdminData({ profileEditRequests: [request, ...current.profileEditRequests] });
+  return { request: result.data.profileEditRequests.find((item) => item.id === request.id) || request, duplicate: false, persisted: result.persisted };
 }
 
 export function subscribeAdminData(onChange) {

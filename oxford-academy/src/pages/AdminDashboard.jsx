@@ -1,6 +1,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
+import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
+import PortalIcon from "../components/PortalIcon";
 import {
   ACADEMY_LAB_NAME,
   DEFAULT_ACADEMY_COURSES,
@@ -11,6 +13,8 @@ import {
   hasStoredAdminDataField,
   ensureAdminDataReady,
   deleteBatchRecord,
+  createCustomCourse,
+  deleteCustomCourse,
   deleteStudentRecord,
   loadAdminData,
   revokeAdmissionEnrollment,
@@ -37,11 +41,11 @@ const initialCourses = DEFAULT_ACADEMY_COURSES.map((course) => ({ ...course }));
 const initialNotices = [];
 
 const tabs = [
-  { id: "overview", label: "Overview", icon: "▦" },
-  { id: "students", label: "Students & Fees", icon: "♙" },
-  { id: "batches", label: "Batches & Attendance", icon: "▤" },
-  { id: "teachers", label: "Faculty", icon: "✦" },
-  { id: "courses", label: "Courses & Notices", icon: "▣" },
+  { id: "overview", label: "Overview", icon: "overview" },
+  { id: "students", label: "Students & Fees", icon: "students" },
+  { id: "batches", label: "Batches & Attendance", icon: "calendar" },
+  { id: "teachers", label: "Faculty", icon: "teachers" },
+  { id: "courses", label: "Courses & Notices", icon: "courses" },
 ];
 
 const statusStyles = {
@@ -60,6 +64,7 @@ const statusStyles = {
   Excused: "bg-sky-50 text-sky-700 border-sky-100",
   Active: "bg-emerald-50 text-emerald-700 border-emerald-100",
   "On Leave": "bg-amber-50 text-amber-700 border-amber-100",
+  Archived: "bg-slate-100 text-slate-600 border-slate-200",
 };
 
 function textValue(value, fallback = "") {
@@ -211,6 +216,21 @@ function normalizeDashboardData(value) {
       message: textValue(notice.message),
       date: textValue(notice.date),
     })),
+    profileEditRequests: recordList(source.profileEditRequests).map((request) => ({
+      ...request,
+      id: textValue(request.id, "PROFILE-REQUEST"),
+      studentId: textValue(request.studentId),
+      userId: textValue(request.userId),
+      userEmail: textValue(request.userEmail),
+      studentName: textValue(request.studentName, "Student"),
+      currentFather: textValue(request.currentFather),
+      currentPhone: textValue(request.currentPhone),
+      requestedFather: textValue(request.requestedFather),
+      requestedPhone: textValue(request.requestedPhone),
+      reason: textValue(request.reason),
+      status: textValue(request.status, "New"),
+      submittedAt: textValue(request.submittedAt),
+    })),
     attendanceRecords: source.attendanceRecords && typeof source.attendanceRecords === "object" && !Array.isArray(source.attendanceRecords)
       ? source.attendanceRecords
       : {},
@@ -356,7 +376,7 @@ function KpiCard({ title, value, subtitle, icon, tone, onClick }) {
           <p className="mt-1 text-xs opacity-70">{subtitle}</p>
         </div>
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/15 text-xl">
-          {icon}
+          <PortalIcon name={icon} size={21} />
         </span>
       </div>
       <p className="relative mt-5 text-xs font-bold opacity-80">
@@ -369,9 +389,7 @@ function KpiCard({ title, value, subtitle, icon, tone, onClick }) {
 function EmptyState({ title, message }) {
   return (
     <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-12 text-center">
-      <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-white text-xl text-slate-400 shadow-sm">
-        ◇
-      </div>
+      <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-white text-cyan-700 shadow-sm"><PortalIcon name="overview" size={22} /></div>
       <p className="font-bold text-slate-700">{title}</p>
       <p className="mt-1 text-sm text-slate-500">{message}</p>
     </div>
@@ -401,6 +419,7 @@ export default function AdminDashboard({
   const [notices, setNotices] = useState(() =>
     hasStoredAdminDataField("notices") ? sharedData.notices : initialNotices
   );
+  const [profileEditRequests, setProfileEditRequests] = useState(sharedData.profileEditRequests);
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
@@ -417,12 +436,15 @@ export default function AdminDashboard({
   const [selectedAdmission, setSelectedAdmission] = useState(null);
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [selectedTeacher, setSelectedTeacher] = useState(null);
+  const [selectedCourse, setSelectedCourse] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [modal, setModal] = useState(null);
   const [logoFailed, setLogoFailed] = useState(false);
   const [actionNotice, setActionNotice] = useState(null);
   const [courseForm, setCourseForm] = useState({ id: "", name: "", fee: String(COURSE_FEE), seats: "20" });
   const [courseFormError, setCourseFormError] = useState("");
+  const [newCourseForm, setNewCourseForm] = useState({ name: "", duration: "", fee: String(COURSE_FEE), seats: "20" });
+  const [newCourseError, setNewCourseError] = useState("");
   const [studentFormError, setStudentFormError] = useState("");
   const approvalLocks = useRef(new Set());
   const studentIdSequence = useRef(students.length);
@@ -500,10 +522,11 @@ export default function AdminDashboard({
       if (!hasStoredAdminDataField("teachers")) defaults.teachers = teachers;
       if (!hasStoredAdminDataField("courses")) defaults.courses = courses;
       if (!hasStoredAdminDataField("notices")) defaults.notices = notices;
+      if (!hasStoredAdminDataField("profileEditRequests")) defaults.profileEditRequests = profileEditRequests;
       if (Object.keys(defaults).length) saveAdminData(defaults);
     });
     return () => { active = false; };
-  }, [batches, sessions, teachers, courses, notices]);
+  }, [batches, sessions, teachers, courses, notices, profileEditRequests]);
 
   useEffect(() => subscribeAdminData((data) => {
     const safeData = normalizeDashboardData(data);
@@ -514,6 +537,7 @@ export default function AdminDashboard({
     setTeachers(safeData.teachers);
     setCourses(safeData.courses);
     setNotices(safeData.notices);
+    setProfileEditRequests(safeData.profileEditRequests);
     setAttendanceRecords(safeData.attendanceRecords);
   }), []);
 
@@ -526,6 +550,7 @@ export default function AdminDashboard({
     setTeachers(safeData.teachers);
     setCourses(safeData.courses);
     setNotices(safeData.notices);
+    setProfileEditRequests(safeData.profileEditRequests);
     setAttendanceRecords(safeData.attendanceRecords);
   }
 
@@ -569,7 +594,7 @@ export default function AdminDashboard({
     () => teachers.filter((teacher) => teacher.status !== "Archived"),
     [teachers]
   );
-  const filteredTeachers = activeTeachers.filter((teacher) => {
+  const filteredTeachers = (teacherFilter === "Archived" ? teachers.filter((teacher) => teacher.status === "Archived") : activeTeachers).filter((teacher) => {
     const term = teacherSearch.trim().toLowerCase();
     const searchable = [
       teacher.name,
@@ -1007,6 +1032,20 @@ export default function AdminDashboard({
     setTeacherFilter("All");
   }
 
+  function restoreTeacher(teacher) {
+    if (!teacher || teacher.status !== "Archived") return;
+    const nextTeachers = teachers.map((item) => {
+      if (item.id !== teacher.id) return item;
+      const restored = { ...item };
+      delete restored.archivedAt;
+      return { ...restored, status: "Active" };
+    });
+    setTeachers(nextTeachers);
+    saveAdminData({ teachers: nextTeachers });
+    setTeacherFilter("All");
+    setActionNotice({ type: "success", message: `${teacher.name} restored to the active faculty roster.` });
+  }
+
   function openSessionEditor() {
     setSessionForm(sessions.map(({ id, startTime, endTime }) => ({ id, startTime, endTime })));
     setSessionFormError("");
@@ -1130,10 +1169,68 @@ export default function AdminDashboard({
     setModal(null);
   }
 
+  function addCustomCourse(event) {
+    event.preventDefault();
+    const fee = Number(newCourseForm.fee);
+    const seats = Number(newCourseForm.seats);
+    if (!newCourseForm.name.trim() || !Number.isFinite(fee) || fee < 0 || !Number.isInteger(seats) || seats < 0) {
+      setNewCourseError("Enter a course name, a valid non-negative fee, and a whole-number seat limit.");
+      return;
+    }
+    const result = createCustomCourse({ ...newCourseForm, fee, seats });
+    if (result.error) {
+      setNewCourseError(result.error);
+      return;
+    }
+    const snapshot = normalizeDashboardData(loadAdminData());
+    setCourses(snapshot.courses);
+    setNewCourseForm({ name: "", duration: "", fee: String(COURSE_FEE), seats: "20" });
+    setNewCourseError("");
+    setActionNotice({ type: "success", message: `${result.course.name} added to the course catalog.` });
+    setModal(null);
+  }
+
+  function confirmDeleteCustomCourse() {
+    if (!selectedCourse) return;
+    const result = deleteCustomCourse(selectedCourse.id);
+    if (result.error) {
+      setActionNotice({ type: "error", message: result.error });
+      setModal(null);
+      setSelectedCourse(null);
+      return;
+    }
+    setCourses(normalizeDashboardData(loadAdminData()).courses);
+    setActionNotice({ type: "success", message: `${selectedCourse.name} removed from the catalog.` });
+    setSelectedCourse(null);
+    setModal(null);
+  }
+
   function removeNotice(noticeId) {
     const nextNotices = notices.filter((notice) => notice.id !== noticeId);
     setNotices(nextNotices);
     saveAdminData({ notices: nextNotices });
+  }
+
+  function resolveProfileEditRequest(requestId, status) {
+    const request = profileEditRequests.find((item) => item.id === requestId);
+    if (!request || !["Approved", "Declined"].includes(status)) return;
+    let nextStudents = students;
+    if (status === "Approved") {
+      if (!students.some((student) => String(student.id) === String(request.studentId))) {
+        setActionNotice({ type: "error", message: "This request no longer matches an active student record." });
+        return;
+      }
+      nextStudents = students.map((student) => String(student.id) === String(request.studentId)
+        ? { ...student, father: request.requestedFather, phone: request.requestedPhone }
+        : student);
+      setStudents(nextStudents);
+    }
+    const nextRequests = profileEditRequests.map((item) => item.id === requestId
+      ? { ...item, status, reviewedAt: new Date().toISOString() }
+      : item);
+    setProfileEditRequests(nextRequests);
+    saveAdminData({ students: nextStudents, profileEditRequests: nextRequests });
+    setActionNotice({ type: "success", message: `Profile update request ${status.toLowerCase()}.` });
   }
 
   function changeAttendance(id, status) {
@@ -1177,7 +1274,7 @@ export default function AdminDashboard({
   const totalDue = dueStudents.reduce((total, student) => total + studentFeeAmount(student, courses), 0);
 
   return (
-    <div className="admin-dashboard min-h-screen bg-[#f3f6fb] text-slate-800">
+    <div className="admin-dashboard portal-shell min-h-screen bg-[#f3f6fb] text-slate-800">
       <style>{`
         @keyframes fadeUp {
           from { opacity: 0; transform: translateY(12px); }
@@ -1206,139 +1303,14 @@ export default function AdminDashboard({
       `}</style>
 
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#082B59]/95 text-white shadow-lg backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
-              {logoFailed ? (
-                <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-sm font-black text-[#082B59]" aria-label="Oxford Academy crest fallback">
-                  OA
-                </span>
-              ) : (
-                <img
-                  src={academyLogo}
-                  alt="Oxford Academy crest"
-                  className="h-full w-full object-contain"
-                  onError={() => setLogoFailed(true)}
-                />
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-black tracking-wide sm:text-base">
-                Oxford Computer Center
-              </p>
-              <p className="hidden text-[10px] font-medium tracking-wide text-blue-200 sm:block">
-                Oxford Academy Nushki · Est. 2015
-              </p>
-              <p className="hidden text-[10px] text-[#F5B91B] xl:block">
-                رب زدني علماً · Learn • Grow • Excel
-              </p>
-            </div>
-          </div>
-
-          <div className="hidden max-w-sm flex-1 lg:block">
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-200">
-                ⌕
-              </span>
-              <input
-                value={globalSearch}
-                onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder="Search students, admissions, teachers..."
-                className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-9 pr-4 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300 focus:bg-white/15"
-              />
-              {globalSearch && (
-                <div className="absolute left-0 right-0 top-full mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-xl">
-                  {globalResults.length ? (
-                    globalResults.map((result) => (
-                      <button
-                        key={`${result.type}-${result.id}`}
-                        onClick={() => selectGlobalResult(result)}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50"
-                      >
-                        <span className="font-bold">{result.label}</span>
-                        <span className="text-xs text-slate-400">{result.type}</span>
-                      </button>
-                    ))
-                  ) : (
-                    <p className="px-3 py-3 text-sm text-slate-500">No matches found.</p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden rounded-xl border border-[#F5B91B]/35 bg-white/5 px-3 py-2 text-right text-[10px] leading-4 text-blue-100 md:block">
-              <span className="block font-black text-[#F5B91B]">Session {academicYear}</span>
-              {currentDateLabel}
-            </span>
-            <span className="hidden items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-xs font-bold text-emerald-200 sm:flex">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              Admin Active
-            </span>
-            <button
-              type="button"
-              onClick={() => window.location.assign("/home")}
-              className="rounded-xl border border-white/15 px-3 py-2 text-xs font-bold transition hover:bg-white/10 sm:text-sm"
-            >
-              Home
-            </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              disabled={isSigningOut}
-              className="rounded-xl bg-[#F5B91B] px-3 py-2 text-xs font-black text-[#082B59] transition hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-70 sm:text-sm"
-            >
-              {isSigningOut ? "Signing out…" : "Sign out"}
-            </button>
-          </div>
-        </div>
-
-        <div className="px-4 pb-3 sm:px-6 lg:hidden">
-          <div className="relative">
-            <input
-              value={globalSearch}
-              onChange={(event) => setGlobalSearch(event.target.value)}
-              placeholder="Search students, admissions, teachers..."
-              aria-label="Search students, admissions, and teachers"
-              className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-4 pr-4 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300 focus:bg-white/15"
-            />
-            {globalSearch && (
-              <div className="absolute left-0 right-0 top-full z-50 mt-2 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-xl">
-                {globalResults.length ? globalResults.map((result) => (
-                  <button
-                    key={`${result.type}-${result.id}`}
-                    type="button"
-                    onClick={() => selectGlobalResult(result)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50"
-                  >
-                    <span className="truncate font-bold">{result.label}</span>
-                    <span className="shrink-0 text-xs text-slate-400">{result.type}</span>
-                  </button>
-                )) : <p className="px-3 py-3 text-sm text-slate-500">No matches found.</p>}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="admin-scroll flex gap-2 overflow-x-auto px-4 pb-3 sm:px-6 lg:mx-auto lg:max-w-[1600px] lg:px-8">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition duration-300 sm:text-sm ${
-                activeTab === tab.id
-                  ? "bg-white text-[#082B59] shadow-lg"
-                  : "bg-white/10 text-blue-100 hover:bg-white/20"
-              }`}
-            >
-              <span>{tab.icon}</span>
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </header>
+      <PortalDashboardHeader
+        tabs={tabs}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        portalLabel="Administration Portal"
+        onSignOut={handleSignOut}
+        isSigningOut={isSigningOut}
+      />
 
       <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {signOutError && (
@@ -1357,10 +1329,10 @@ export default function AdminDashboard({
               Oxford Academy · Est. 2015
             </p>
             <h1 className="text-3xl font-black tracking-tight text-[#082B59] sm:text-4xl">
-              Welcome, Administrator.
+              Academy overview
             </h1>
             <p className="mt-2 text-sm text-slate-500">
-              Manage students, admissions, fees, attendance and academy operations.
+              Review admissions and keep courses, faculty, and student records up to date.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -1385,13 +1357,21 @@ export default function AdminDashboard({
           </div>
         </div>
 
+        <PortalSearch
+          value={globalSearch}
+          onChange={setGlobalSearch}
+          placeholder="Search students, admissions, and teachers"
+          results={globalResults}
+          onSelect={selectGlobalResult}
+        />
+
         {/* KPI cards */}
         <section className="admin-enter mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
             title="Total Students"
             value={students.length}
             subtitle="Registered student records"
-            icon="♙"
+            icon="students"
             tone="navy"
             onClick={() => setActiveTab("students")}
           />
@@ -1399,7 +1379,7 @@ export default function AdminDashboard({
             title="Active Batches"
             value={batches.length}
             subtitle="Currently listed batches"
-            icon="▤"
+            icon="calendar"
             tone="cyan"
             onClick={() => {
               setActiveTab("batches");
@@ -1410,7 +1390,7 @@ export default function AdminDashboard({
             title="Fee Due"
             value={`Rs. ${totalDue.toLocaleString()}`}
             subtitle={`${dueStudents.length} students with outstanding fees`}
-            icon="₨"
+            icon="money"
             tone="gold"
             onClick={() => {
               setActiveTab("students");
@@ -1421,7 +1401,7 @@ export default function AdminDashboard({
             title="New Admissions"
             value={newAdmissions}
             subtitle="Applications awaiting review"
-            icon="✦"
+            icon="admissions"
             tone="light"
             onClick={() => setActiveTab("overview")}
           />
@@ -1552,7 +1532,7 @@ export default function AdminDashboard({
                     <h3 className="mt-2 text-2xl font-black">Oxford Academy</h3>
                     <p className="mt-1 text-sm text-blue-200">Nushki · Established 2015</p>
                   </div>
-                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/10 text-2xl">✦</span>
+                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/10 text-[#F5B91B]"><PortalIcon name="overview" size={28} /></span>
                 </div>
                 <div className="my-7 rounded-2xl border border-white/10 bg-white/5 p-5">
                   <p className="text-right text-2xl font-bold text-[#F5B91B]">رب زدني علماً</p>
@@ -1582,13 +1562,13 @@ export default function AdminDashboard({
               />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  ["Approved applications", admissions.filter((a) => a.status === "Approved").length, "✓"],
-                  ["Applications in review", admissions.filter((a) => a.status === "Under Review").length, "◷"],
-                  ["Paid student accounts", students.filter((s) => s.feeStatus === "Paid").length, "₨"],
-                  ["Open course seats", courses.reduce((n, c) => n + Math.max(0, c.seats - c.enrolled), 0), "⌂"],
+                  ["Approved applications", admissions.filter((a) => a.status === "Approved").length, "attendance"],
+                  ["Applications in review", admissions.filter((a) => a.status === "Under Review").length, "admissions"],
+                  ["Paid student accounts", students.filter((s) => s.feeStatus === "Paid").length, "money"],
+                  ["Open course seats", courses.reduce((n, c) => n + Math.max(0, c.seats - c.enrolled), 0), "courses"],
                 ].map(([label, value, icon]) => (
                   <div key={label} className="rounded-2xl bg-slate-50 p-4">
-                    <span className="text-xl text-cyan-600">{icon}</span>
+                    <PortalIcon name={icon} size={21} className="text-cyan-600" />
                     <p className="mt-3 text-2xl font-black text-[#082B59]">{value}</p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">{label}</p>
                   </div>
@@ -1614,6 +1594,46 @@ export default function AdminDashboard({
                 </button>
               }
             />
+
+            <section className="mb-6 rounded-2xl border border-[#F5B91B]/35 bg-white p-4 shadow-sm sm:p-5">
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[.18em] text-cyan-700">Student self-service</p>
+                  <h3 className="mt-1 text-lg font-black text-[#082B59]">Profile Update Requests</h3>
+                </div>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
+                  {profileEditRequests.filter((request) => ["New", "Under Review"].includes(request.status)).length} awaiting review
+                </span>
+              </div>
+              {profileEditRequests.length ? (
+                <div className="space-y-3">
+                  {profileEditRequests.map((request) => (
+                    <article key={request.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="break-words font-black text-slate-800">{request.studentName} · {request.studentId}</p>
+                          <p className="mt-1 break-all text-xs text-slate-500">{request.userEmail || "Email not provided"} · {request.submittedAt ? new Date(request.submittedAt).toLocaleString("en-PK") : "Date unavailable"}</p>
+                        </div>
+                        <StatusBadge status={request.status} />
+                      </div>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <InfoCell label="Guardian name" value={`${request.currentFather || "Not provided"} → ${request.requestedFather || "Not provided"}`} />
+                        <InfoCell label="Phone number" value={`${request.currentPhone || "Not provided"} → ${request.requestedPhone || "Not provided"}`} />
+                      </div>
+                      {request.reason && <p className="mt-3 break-words text-sm leading-6 text-slate-600">{request.reason}</p>}
+                      {["New", "Under Review"].includes(request.status) && (
+                        <div className="mt-4 flex flex-wrap justify-end gap-2">
+                          <button type="button" onClick={() => resolveProfileEditRequest(request.id, "Declined")} className="min-h-11 rounded-xl border border-rose-200 px-4 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50">Decline</button>
+                          <button type="button" onClick={() => resolveProfileEditRequest(request.id, "Approved")} className="min-h-11 rounded-xl bg-[#082B59] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#103d76]">Approve & Update</button>
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No profile requests" message="Student contact update requests will appear here for review." />
+              )}
+            </section>
 
             <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
               <input
@@ -1838,7 +1858,7 @@ export default function AdminDashboard({
                           <p className="text-xs font-black uppercase tracking-wider text-cyan-600">{batch.id}</p>
                           <h3 className="mt-2 text-lg font-black text-[#082B59]">{batch.course}</h3>
                         </div>
-                        <span className="rounded-xl bg-[#082B59]/5 px-3 py-2 text-lg">▤</span>
+                        <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#082B59]/5 text-cyan-700"><PortalIcon name="courses" size={19} /></span>
                       </div>
                       <div className="mt-5 space-y-3 text-sm">
                       <div className="flex justify-between gap-3"><span className="text-slate-400">Session</span><b className="text-right">{batch.sessionName}</b></div>
@@ -2035,7 +2055,7 @@ export default function AdminDashboard({
                 className={inputClass}
               />
               <div className="admin-scroll flex gap-2 overflow-x-auto">
-                {["All", "Active", "On Leave"].map((status) => (
+                {["All", "Active", "On Leave", "Archived"].map((status) => (
                   <button
                     key={status}
                     type="button"
@@ -2084,12 +2104,14 @@ export default function AdminDashboard({
                     </div>
                     <div className="mt-3 flex items-center justify-between rounded-xl bg-amber-50/70 px-3 py-2.5">
                       <span className="text-xs font-bold text-slate-600">Review summary</span>
-                      <span className="text-sm font-black text-amber-700">★ {Number(teacher.reviewRating || 0).toFixed(1)} / 5</span>
+                      <span className="inline-flex items-center gap-1 text-sm font-black text-amber-700"><PortalIcon name="star" size={15} />{Number(teacher.reviewRating || 0).toFixed(1)} / 5</span>
                     </div>
                     <p className="mt-3 min-h-10 break-words text-xs leading-relaxed text-slate-500">{teacher.reviewNotes || "No review notes recorded."}</p>
                     <div className="mt-auto flex gap-2 pt-4">
                       <button type="button" onClick={() => openTeacherReview(teacher)} className="min-h-11 flex-1 rounded-xl bg-[#082B59] px-3 py-2.5 text-xs font-bold text-white transition hover:bg-[#103d76]">Review / Edit</button>
-                      <button type="button" onClick={() => { setSelectedTeacher(teacher); setModal("removeTeacher"); }} className="min-h-11 rounded-xl border border-rose-200 px-3 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50">Remove</button>
+                      {teacher.status === "Archived"
+                        ? <button type="button" onClick={() => restoreTeacher(teacher)} className="min-h-11 rounded-xl border border-emerald-200 px-3 py-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50">Restore</button>
+                        : <button type="button" onClick={() => { setSelectedTeacher(teacher); setModal("removeTeacher"); }} className="min-h-11 rounded-xl border border-rose-200 px-3 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50">Remove</button>}
                     </div>
                   </article>
                 ))}
@@ -2108,6 +2130,7 @@ export default function AdminDashboard({
                 eyebrow="Academic catalogue"
                 title="Courses & Seat Availability"
                 description="Manage the courses offered by Oxford Computer Center."
+                action={<button type="button" onClick={() => { setNewCourseError(""); setModal("addCustomCourse"); }} className="min-h-11 rounded-xl bg-[#082B59] px-4 py-3 text-xs font-black text-white transition hover:bg-[#103d76]">+ Add Custom Course</button>}
               />
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {courses.map((course) => {
@@ -2149,6 +2172,7 @@ export default function AdminDashboard({
                       >
                         {course.available ? "Close Admissions" : "Open Admissions"}
                       </button>
+                      {String(course.id).startsWith("CUSTOM-COURSE-") && <button type="button" onClick={() => { setSelectedCourse(course); setModal("confirmCourseDelete"); }} className="mt-2 min-h-11 w-full rounded-xl border border-rose-200 px-3 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50">Remove Custom Course</button>}
                     </div>
                   );
                 })}
@@ -2214,14 +2238,7 @@ export default function AdminDashboard({
           </div>
         )}
 
-        <footer className="mt-10 border-t border-slate-200 py-6 text-center">
-          <p className="text-xs font-bold text-slate-500">
-            OXFORD COMPUTER CENTER & OXFORD ACADEMY · NUSHKI
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            Established 2015 · Learn • Grow • Excel
-          </p>
-        </footer>
+        <PortalDashboardFooter portalLabel="Administration Control Center" />
       </main>
 
       {/* STUDENT PROFILE MODAL */}
@@ -2675,6 +2692,36 @@ export default function AdminDashboard({
             <button type="button" onClick={() => setModal(null)} className="min-h-11 rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
             <button type="button" onClick={archiveTeacher} className="min-h-11 rounded-xl bg-rose-600 px-5 py-3 text-sm font-black text-white transition hover:bg-rose-700">Confirm Remove</button>
           </div>
+        </Modal>
+      )}
+
+      {modal === "addCustomCourse" && (
+        <Modal title="Add Custom Course" subtitle="New courses appear in the catalog and admission selectors." onClose={() => setModal(null)}>
+          <form onSubmit={addCustomCourse} className="space-y-4">
+            <Field label="Course name">
+              <input className={inputClass} value={newCourseForm.name} onChange={(event) => { setNewCourseForm((current) => ({ ...current, name: event.target.value })); setNewCourseError(""); }} required maxLength={80} placeholder="e.g. Digital Marketing" />
+            </Field>
+            <Field label="Duration">
+              <input className={inputClass} value={newCourseForm.duration} onChange={(event) => setNewCourseForm((current) => ({ ...current, duration: event.target.value }))} maxLength={60} placeholder="e.g. 8 Weeks" />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Course fee (PKR)">
+                <input type="number" min="0" step="1" className={inputClass} value={newCourseForm.fee} onChange={(event) => { setNewCourseForm((current) => ({ ...current, fee: event.target.value })); setNewCourseError(""); }} required />
+              </Field>
+              <Field label="Course seats">
+                <input type="number" min="0" step="1" className={inputClass} value={newCourseForm.seats} onChange={(event) => { setNewCourseForm((current) => ({ ...current, seats: event.target.value })); setNewCourseError(""); }} required />
+              </Field>
+            </div>
+            {newCourseError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{newCourseError}</p>}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setModal(null)} className="min-h-11 rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button><button type="submit" className="min-h-11 rounded-xl bg-[#082B59] px-5 py-3 text-sm font-black text-white transition hover:bg-[#103d76]">Add Course</button></div>
+          </form>
+        </Modal>
+      )}
+
+      {modal === "confirmCourseDelete" && selectedCourse && (
+        <Modal title="Remove custom course?" subtitle={selectedCourse.name} onClose={() => { setSelectedCourse(null); setModal(null); }}>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><p className="font-bold text-slate-800">Remove {selectedCourse.name} from the course catalog?</p><p className="mt-2 text-sm leading-6 text-slate-600">Courses that have students, active applications, batches, teacher assignments, or targeted assignments cannot be removed. Default academy courses are protected.</p></div>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => { setSelectedCourse(null); setModal(null); }} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600">Keep Course</button><button type="button" onClick={confirmDeleteCustomCourse} className="min-h-11 rounded-xl bg-rose-600 px-4 py-3 text-sm font-black text-white">Remove Course</button></div>
         </Modal>
       )}
 

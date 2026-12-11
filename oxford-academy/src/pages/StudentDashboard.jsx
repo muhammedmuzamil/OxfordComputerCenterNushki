@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
-import { getCourseFee, loadAdminData, subscribeAdminData } from "../lib/admissionsStore";
+import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
+import PortalIcon from "../components/PortalIcon";
+import { createProfileEditRequest, getCourseFee, loadAdminData, subscribeAdminData } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
 const STATUS_LIST = ["Present", "Absent", "Late", "Excused"];
 const UPDATE_TYPES = ["All", "Lab Task", "Assignment", "Exam Notice", "General"];
 const TABS = [
-  { id: "overview", label: "Overview", mark: "◈" },
-  { id: "courses", label: "My Courses & Schedule", mark: "▤" },
-  { id: "attendance", label: "Attendance Record", mark: "✓" },
-  { id: "updates", label: "Assignments & Notices", mark: "▣" },
-  { id: "fees", label: "Fee & Receipt", mark: "₨" },
+  { id: "overview", label: "Overview", icon: "overview" },
+  { id: "courses", label: "My Courses & Schedule", icon: "courses" },
+  { id: "attendance", label: "Attendance Record", icon: "attendance" },
+  { id: "updates", label: "Assignments & Notices", icon: "updates" },
+  { id: "fees", label: "Fee & Receipt", icon: "receipt" },
+  { id: "profile", label: "My Profile", icon: "profile" },
 ];
-const MOTTO = "رب زدني علماً · Learn • Grow • Excel";
+const MOTTO = "\u0631\u0628 \u0632\u062F\u0646\u064A \u0639\u0644\u0645\u0627\u064B · Learn • Grow • Excel";
 const CSS = [
   "@keyframes studentFadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}",
   "@keyframes studentModalIn{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}",
@@ -92,7 +95,7 @@ function Metric({ label, value, detail, mark, tone = "navy" }) {
     slate: "border-slate-200 bg-white text-[#082B59]",
   };
   return <article className={"min-w-0 rounded-[22px] border p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg " + palette[tone]}>
-    <div className="flex items-start justify-between gap-3"><p className={"text-xs font-black uppercase tracking-wider " + (tone === "navy" ? "text-blue-200" : "text-slate-500")}>{label}</p><span className={"grid h-9 w-9 shrink-0 place-items-center rounded-xl " + (tone === "navy" ? "bg-white/10 text-[#F5B91B]" : "bg-[#082B59]/5 text-cyan-700")}>{mark}</span></div>
+    <div className="flex items-start justify-between gap-3"><p className={"text-xs font-black uppercase tracking-wider " + (tone === "navy" ? "text-blue-200" : "text-slate-500")}>{label}</p><span className={"grid h-9 w-9 shrink-0 place-items-center rounded-xl " + (tone === "navy" ? "bg-white/10 text-[#F5B91B]" : "bg-[#082B59]/5 text-cyan-700")}><PortalIcon name={mark} size={18} /></span></div>
     <p className="mt-4 break-words text-2xl font-black tracking-tight sm:text-3xl">{value}</p>
     <p className={"mt-1 break-words text-xs " + (tone === "navy" ? "text-blue-200" : "text-slate-500")}>{detail}</p>
   </article>;
@@ -130,6 +133,8 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
   const [logoFailed, setLogoFailed] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [printMode, setPrintMode] = useState("");
+  const [profileEditForm, setProfileEditForm] = useState({ father: "", phone: "", reason: "" });
+  const [profileMessage, setProfileMessage] = useState("");
   const [todayLabel] = useState(() => {
     const now = new Date();
     const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
@@ -167,6 +172,12 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
   const studentEmail = user?.email || profile?.email || "Email not provided";
   const identityEmail = normalize(user?.email || metadata.email);
   const identityName = normalize(profile?.full_name || metadata.full_name || metadata.name);
+  const myProfileRequests = (data.profileEditRequests || []).filter((request) =>
+    (user?.id && request.userId === user.id)
+    || (studentRecord && request.studentId === studentRecord.id)
+    || (identityEmail && normalize(request.userEmail) === identityEmail)
+  ).sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
+  const pendingProfileRequest = myProfileRequests.find((request) => ["New", "Pending", "Under Review"].includes(request.status));
   const directAdmissions = (data.admissions || []).filter((item) =>
     (user?.id && item.userId === user.id)
     || (identityEmail && normalize(item.email) === identityEmail)
@@ -284,41 +295,49 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
     setPrintMode(mode);
   }
 
-  function signOut() {
-    if (typeof onSignOut === "function") onSignOut();
-    else window.location.assign("/login");
+  function openProfileEdit() {
+    if (!studentRecord) return;
+    setProfileEditForm({ father: studentRecord.father || "", phone: studentRecord.phone || "", reason: "" });
+    setProfileMessage("");
+    setDialog({ type: "profileEdit" });
+  }
+
+  function submitProfileEdit(event) {
+    event.preventDefault();
+    if (!studentRecord) return;
+    if (!profileEditForm.father.trim() || !profileEditForm.phone.trim()) {
+      setProfileMessage("Enter both a guardian name and a contact number so the office can review the request.");
+      return;
+    }
+    const result = createProfileEditRequest({
+      userId: user?.id,
+      userEmail: user?.email || profile?.email || "",
+      studentId: studentRecord.id,
+      studentName: studentRecord.name,
+      currentFather: studentRecord.father || "",
+      currentPhone: studentRecord.phone || "",
+      requestedFather: profileEditForm.father.trim(),
+      requestedPhone: profileEditForm.phone.trim(),
+      reason: profileEditForm.reason.trim(),
+    });
+    setProfileMessage(result.duplicate
+      ? "You already have a profile update request under review."
+      : `Request ${result.request.id} was sent to the academy office.`);
+    setDialog(null);
   }
 
   return (
-    <div className="student-dashboard min-h-screen w-full overflow-x-hidden bg-[#f3f6fb] text-slate-800" data-print-mode={printMode}>
+    <div className="student-dashboard portal-shell min-h-screen w-full overflow-x-hidden bg-[#f3f6fb] text-slate-800" data-print-mode={printMode}>
       <style>{CSS}</style>
-      <header className="no-print sticky top-0 z-40 border-b border-white/10 bg-[#082B59]/95 text-white shadow-xl backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
-              {logoFailed ? <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-sm font-black text-[#082B59]">OA</span> : <img src={academyLogo} alt="Oxford Academy crest" className="h-full w-full object-contain" onError={() => setLogoFailed(true)} />}
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-black sm:text-base">Oxford Computer Center</p>
-              <p className="hidden text-[10px] text-blue-200 sm:block">Oxford Academy Nushki · Est. 2015</p>
-              <p className="hidden text-[10px] text-[#F5B91B] xl:block">{MOTTO}</p>
-            </div>
-          </div>
-          <label className="hidden min-w-0 max-w-md flex-1 lg:block">
-            <span className="sr-only">Search courses, schedule, attendance, fees, and notices</span>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300" placeholder="Search courses, attendance, notices..." />
-          </label>
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="hidden rounded-xl border border-[#F5B91B]/35 bg-white/5 px-3 py-2 text-right text-[10px] leading-4 text-blue-100 md:block"><span className="block font-black text-[#F5B91B]">Student Portal · Live</span>{todayLabel}</div>
-            <button type="button" onClick={() => window.location.assign("/home")} className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-bold transition hover:bg-white/10 sm:px-4 sm:text-sm">Home</button>
-            <button type="button" onClick={signOut} disabled={isSigningOut} className="min-h-11 rounded-xl bg-[#F5B91B] px-3 text-xs font-black text-[#082B59] transition hover:bg-yellow-300 disabled:opacity-60 sm:px-4 sm:text-sm">{isSigningOut ? "Signing out…" : "Sign out"}</button>
-          </div>
-        </div>
-        <div className="px-4 pb-3 sm:px-6 lg:hidden"><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search courses, schedule, attendance, fees, and notices" className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300" placeholder="Search courses, attendance, notices..." /></div>
-        <nav className="student-scroll flex gap-2 overflow-x-auto px-4 pb-3 sm:px-6 lg:mx-auto lg:max-w-[1600px] lg:px-8" aria-label="Student dashboard sections">
-          {TABS.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={activeTab === tab.id ? "page" : undefined} className={"min-h-11 shrink-0 rounded-xl px-4 text-xs font-bold transition sm:text-sm " + (activeTab === tab.id ? "bg-white text-[#082B59] shadow-lg" : "bg-white/10 text-blue-100 hover:bg-white/20")}><span className="mr-2 text-[#F5B91B]">{tab.mark}</span>{tab.label}</button>)}
-        </nav>
-      </header>
+      <PortalDashboardHeader
+        tabs={TABS}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        portalLabel="Student Portal"
+        onSignOut={onSignOut}
+        isSigningOut={isSigningOut}
+      />
+
 
       <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {signOutError && <div role="alert" className="no-print mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{signOutError}</div>}
@@ -335,12 +354,18 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
           </div>
         </section>
 
+        <PortalSearch
+          value={search}
+          onChange={setSearch}
+          placeholder="Search courses, attendance, fees, and class updates"
+        />
+
         {activeTab === "overview" && <section key="overview" className="student-enter space-y-6">
           <div className="no-print grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric label="Enrolled Course(s)" value={studentRecord ? studentCourseNames.length : "—"} detail={studentCourseNames.length ? studentCourseNames.join(", ") : "Waiting for enrollment approval"} mark="▤" tone="navy" />
-            <Metric label="Attendance Rate" value={studentRecord && markedAttendance ? String(attendanceRate) + "%" : "—"} detail={(attendanceCounts.Present || 0) + " present · " + markedAttendance + " recorded"} mark="✓" tone="cyan" />
-            <Metric label="Fee Status" value={studentRecord ? "Rs. " + studentFeeAmount.toLocaleString() : "Pending"} detail={studentRecord ? feeStatus : "Shown after enrollment"} mark="₨" tone={feeStatus === "Paid" ? "gold" : "slate"} />
-            <Metric label="Active Assignments / Notices" value={activeUpdates.length} detail="From faculty and academy administration" mark="▣" tone="slate" />
+            <Metric label="Enrolled Course(s)" value={studentRecord ? studentCourseNames.length : "—"} detail={studentCourseNames.length ? studentCourseNames.join(", ") : "Waiting for enrollment approval"} mark="courses" tone="navy" />
+            <Metric label="Attendance Rate" value={studentRecord && markedAttendance ? String(attendanceRate) + "%" : "—"} detail={(attendanceCounts.Present || 0) + " present · " + markedAttendance + " recorded"} mark="attendance" tone="cyan" />
+            <Metric label="Fee Status" value={studentRecord ? "Rs. " + studentFeeAmount.toLocaleString() : "Pending"} detail={studentRecord ? feeStatus : "Shown after enrollment"} mark="money" tone={feeStatus === "Paid" ? "gold" : "slate"} />
+            <Metric label="Active Assignments / Notices" value={activeUpdates.length} detail="From faculty and academy administration" mark="updates" tone="slate" />
           </div>
               {!studentRecord && <div className="no-print rounded-[22px] border border-[#F5B91B]/50 bg-amber-50 p-5 sm:p-6" role="status"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F5B91B]/25 font-black text-[#082B59]">i</span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-black text-[#082B59]">{latestAdmission?.status === "Approved" ? "Enrollment is being linked" : "Enrollment is awaiting confirmation"}</h2>{latestAdmission && <Badge value={latestAdmission.status} />}</div><p className="mt-1 text-sm leading-6 text-slate-600">{latestAdmission ? "Application " + latestAdmission.id + " for " + latestAdmission.course + (latestAdmission.preferredBatch || latestAdmission.batch ? " · " + (latestAdmission.preferredBatch || latestAdmission.batch) + " session" : "") + " is " + String(latestAdmission.status || "Pending").toLowerCase() + ". Your student record, attendance, and Rs. " + pendingAdmissionFee.toLocaleString() + " fee account will appear when enrollment is linked." : "Your account is signed in, but there is not yet an approved student record linked to it. Once the academy approves your admission, your course, batch, attendance, and fee information will appear here automatically."}</p></div></div></div>}
           <div className="grid gap-6 xl:grid-cols-[1.1fr_.9fr]">
@@ -402,7 +427,34 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
           </div>}
         </section>}
 
-        <footer className="no-print mt-10 border-t border-slate-200 py-6 text-center"><p className="text-xs font-bold text-slate-500">OXFORD COMPUTER CENTER & OXFORD ACADEMY · NUSHKI</p><p className="mt-1 text-[11px] text-slate-400">{MOTTO}</p><p className="mt-1 text-[10px] font-semibold text-slate-400">Student Learning Portal · Est. 2015</p></footer>
+        {activeTab === "profile" && <section key="profile" className="no-print student-enter">
+          <Heading
+            eyebrow="Student details"
+            title="My Profile"
+            description="Review the contact details linked to your student record and request a correction from the academy office."
+            action={<button type="button" onClick={openProfileEdit} disabled={!studentRecord || Boolean(pendingProfileRequest)} className={PRIMARY_BUTTON + " disabled:cursor-not-allowed disabled:opacity-50"}>{pendingProfileRequest ? "Request Under Review" : "Request an Update"}</button>}
+          />
+          {profileMessage && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{profileMessage}</p>}
+          {!studentRecord ? <Empty title="Profile details are pending" message="Your student profile becomes available after an administrator approves and links your admission." /> : <div className="grid gap-6 xl:grid-cols-[.9fr_1.1fr]">
+            <Panel>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Tile label="Student name" value={studentName} />
+                <Tile label="Student ID" value={studentId} />
+                <Tile label="Email" value={studentEmail} />
+                <Tile label="Guardian" value={studentRecord.father || "Not recorded"} />
+                <Tile label="Phone" value={studentRecord.phone || "Not recorded"} />
+                <Tile label="Course" value={studentCourseNames.join(", ") || "Not assigned"} />
+              </div>
+              {pendingProfileRequest && <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">Your latest contact update request is awaiting review by academy administration.</p>}
+            </Panel>
+            <Panel>
+              <Heading eyebrow="Request history" title="Contact detail updates" description="Requests are reviewed by the academy office before your record changes." />
+              {myProfileRequests.length ? <div className="space-y-3">{myProfileRequests.map((request) => <article key={request.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="break-all text-sm font-black text-[#082B59]">{request.id}</p><Badge value={request.status} /></div><p className="mt-2 text-sm text-slate-600">Guardian: {request.currentFather || "Not recorded"} → {request.requestedFather || "Not requested"}</p><p className="mt-1 text-sm text-slate-600">Phone: {request.currentPhone || "Not recorded"} → {request.requestedPhone || "Not requested"}</p><p className="mt-2 text-xs text-slate-500">Submitted {formatDate(request.submittedAt)}</p>{request.reason && <p className="mt-2 break-words text-sm leading-6 text-slate-600">{request.reason}</p>}</article>)}</div> : <Empty title="No update requests yet" message="If your guardian name or phone needs correction, you can send a request for review." />}
+            </Panel>
+          </div>}
+        </section>}
+
+        <PortalDashboardFooter portalLabel="Student Learning Portal" />
 
         <section className="student-report-area hidden bg-white p-8 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Student Academic Summary · {todayLabel}</p><p className="mt-1">{MOTTO}</p></header>
@@ -434,6 +486,17 @@ export default function StudentDashboard({ user, profile, onSignOut, isSigningOu
         <div className="flex flex-wrap items-center gap-2"><Badge value={dialog.item.type} /><span className="text-xs font-semibold text-slate-500">{dialog.item.author} · {formatDate(dialog.item.date)}</span></div>
         <div className="mt-4 rounded-2xl bg-slate-50 p-4"><p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{dialog.item.description || "No additional instructions were provided."}</p></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><Tile label="Target" value={dialog.item.targetName} /><Tile label={dialog.item.dueDate ? "Due date" : "Posted"} value={formatDate(dialog.item.dueDate || dialog.item.date)} /></div>
+      </Modal>}
+
+      {dialog?.type === "profileEdit" && studentRecord && <Modal title="Request a Profile Update" onClose={() => setDialog(null)}>
+        <p className="mb-4 text-sm leading-6 text-slate-600">Submit the corrected guardian and contact details below. The academy office will review the request before changing your student record.</p>
+        {profileMessage && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{profileMessage}</p>}
+        <form onSubmit={submitProfileEdit} className="space-y-4">
+          <label className="block text-xs font-bold text-slate-600">Father / guardian name<input required value={profileEditForm.father} onChange={(event) => setProfileEditForm((current) => ({ ...current, father: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+          <label className="block text-xs font-bold text-slate-600">Phone / contact number<input required type="tel" value={profileEditForm.phone} onChange={(event) => setProfileEditForm((current) => ({ ...current, phone: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" /></label>
+          <label className="block text-xs font-bold text-slate-600">Note for the office <textarea rows={3} value={profileEditForm.reason} onChange={(event) => setProfileEditForm((current) => ({ ...current, reason: event.target.value }))} className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Optional context for this correction" /></label>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setDialog(null)} className={SECONDARY_BUTTON}>Cancel</button><button type="submit" className={PRIMARY_BUTTON}>Send for Review</button></div>
+        </form>
       </Modal>}
 
       {dialog?.type === "receipt" && studentRecord && <Modal title={feeStatus === "Paid" ? "Printable Fee Receipt" : "Fee Statement Preview"} onClose={() => setDialog(null)}>

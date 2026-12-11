@@ -3,6 +3,7 @@ import { supabase } from './lib/supabaseClient';
 import { getTrustedStaffRole, OAUTH_DASHBOARD_HANDOFF_KEY, resolveAccountRole } from './lib/accountRoles';
 import logo from './assets/oxford-logo.png';
 import DashboardErrorBoundary from './components/DashboardErrorBoundary';
+import ThemeToggle from './components/ThemeToggle';
 
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const TeacherDashboard = lazy(() => import('./pages/TeacherDashboard'));
@@ -399,6 +400,7 @@ export default function Login({ initialMode = 'login' }) {
   return (
     <div className="oa-page">
       <style>{styles}</style>
+      <ThemeToggle compact className="fixed right-4 top-4 z-50" />
 
       <main className="oa-card">
         <header className="oa-header">
@@ -977,6 +979,50 @@ const styles = `
   .oa-divider { margin: 8px 0; }
   .oa-social { gap: 6px; }
   .oa-home-link { margin-top: 8px; }
+}
+
+/* The saved portal theme is also applied on the standalone auth route. */
+html.dark-theme .oa-page {
+  --ink: #e2e8f0;
+  --muted: #a8b7ca;
+  --line: #34465e;
+  --danger: #fecaca;
+  --danger-bg: #3b1d2b;
+  --ok-bg: #102d42;
+  background:
+    radial-gradient(1000px 560px at 50% -12%, #12396a 0%, transparent 64%),
+    linear-gradient(180deg, #071b35 0%, #030b18 100%);
+}
+
+html.dark-theme .oa-card { color: #e2e8f0; background: #0b1b30; }
+html.dark-theme .oa-title { color: #f8fafc; }
+html.dark-theme .oa-subtitle,
+html.dark-theme .oa-muted,
+html.dark-theme .oa-profile dt { color: #b6c4d6; }
+html.dark-theme .oa-tabs { background: #09182b; }
+html.dark-theme .oa-tab { color: #a8b7ca; }
+html.dark-theme .oa-tab.is-active { color: #f8fafc; background: #17304d; box-shadow: 0 1px 3px rgb(0 0 0 / 35%); }
+html.dark-theme .oa-field label { color: #e2e8f0; }
+html.dark-theme .oa-field input { color: #f8fafc; background: #09182b; border-color: #34465e; }
+html.dark-theme .oa-field input::placeholder { color: #91a3bb; }
+html.dark-theme .oa-field input:disabled { background: #14243a; }
+html.dark-theme .oa-toggle,
+html.dark-theme .oa-home-link { color: #7dd3fc; }
+html.dark-theme .oa-btn-social { color: #e2e8f0; background: #10243b; border-color: #34465e; }
+html.dark-theme .oa-btn-social:hover:not(:disabled) { background: #17304d; border-color: #54708d; }
+html.dark-theme .oa-profile { border-color: #34465e; }
+html.dark-theme .oa-profile-row + .oa-profile-row { border-color: #34465e; }
+html.dark-theme .oa-role { color: #e2e8f0; background: #1c3049; }
+html.dark-theme .oa-role-admin { color: #fde68a; background: #3b2b12; }
+html.dark-theme .oa-role-teacher { color: #a7f3d0; background: #10382f; }
+html.dark-theme .oa-role-student { color: #bae6fd; background: #102d42; }
+html.dark-theme .oa-alert-error { color: #fecaca; background: #3b1d2b; border-color: #713344; }
+html.dark-theme .oa-alert-info { color: #bae6fd; background: #102d42; border-color: #15516a; }
+
+html.dark-theme .oa-btn:focus-visible,
+html.dark-theme .oa-tab:focus-visible,
+html.dark-theme .oa-toggle:focus-visible {
+  outline-color: #38bdf8;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import academyLogo from "../assets/oxford-logo.png";
+import ThemeToggle from "../components/ThemeToggle";
 
 /* =========================================================
    OXFORD COMPUTER CENTER & OXFORD ACADEMY — NUSHKI
@@ -42,7 +44,7 @@ const DEVELOPER = {
   phone: "03196678064",
 };
 
-const LOGO = "/src/assets/oxford-logo.png";
+const LOGO = academyLogo;
 
 /* Replace these image URLs with your actual campus photographs. */
 const HERO_SLIDES = [
@@ -87,7 +89,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner",
-    icon: "💻",
     color: "blue",
     modules: [
       "Foundational computer skills and lab orientation",
@@ -110,7 +111,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
-    icon: "🎨",
     color: "purple",
     modules: [
       "Introduction to Graphic Design",
@@ -134,7 +134,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
-    icon: "🎬",
     color: "pink",
     modules: [
       "Introduction to Video Editing",
@@ -157,7 +156,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Advanced",
-    icon: "🌐",
     color: "cyan",
     modules: [
       "Introduction to Web Development",
@@ -180,7 +178,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner",
-    icon: "MS",
     color: "blue",
     modules: [
       "MS Word: documents, page setup and professional formatting",
@@ -202,7 +199,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner",
-    icon: "IN",
     color: "cyan",
     modules: [
       "Keyboard familiarity and accurate typing posture",
@@ -223,7 +219,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
-    icon: "ID",
     color: "purple",
     modules: [
       "Design principles, hierarchy and visual consistency",
@@ -244,7 +239,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
-    icon: "SF",
     color: "pink",
     modules: [
       "Shot selection and short-form story structure",
@@ -266,7 +260,6 @@ const COURSES = [
     schedule: "Monday to Friday · 3 session options",
     seats: "Limited Seats",
     level: "Intermediate",
-    icon: "RE",
     color: "cyan",
     modules: [
       "Semantic HTML and accessible page structure",
@@ -292,11 +285,11 @@ const CATEGORIES = [
 function getCourseColumnCount() {
   if (typeof window === "undefined") return 1;
   if (typeof window.matchMedia === "function") {
-    if (window.matchMedia("(min-width: 1280px)").matches) return 4;
+    if (window.matchMedia("(min-width: 1280px)").matches) return 3;
     if (window.matchMedia("(min-width: 640px)").matches) return 2;
     return 1;
   }
-  if (window.innerWidth >= 1280) return 4;
+  if (window.innerWidth >= 1280) return 3;
   if (window.innerWidth >= 640) return 2;
   return 1;
 }
@@ -459,6 +452,14 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
   const [persistenceWarning, setPersistenceWarning] = useState(false);
   const [backendNotice, setBackendNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const knownCourseKeys = new Set(COURSES.map((course) => courseKey(course.title)));
+  const admissionCourseOptions = [
+    ...COURSES,
+    ...loadedCourses.filter((course) => !knownCourseKeys.has(courseKey(course.name))).map((course) => ({
+      id: course.id,
+      title: course.name,
+    })),
+  ];
   const selectedCatalogCourse = getCatalogCourse(form.course, adminCourses.length ? adminCourses : loadedCourses);
   const selectedCourseFee = Number(selectedCatalogCourse?.fee ?? STANDARD_COURSE_FEE);
 
@@ -656,7 +657,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
             className={fieldClass}
           >
             <option value="">Choose a course</option>
-            {COURSES.map((course) => (
+            {admissionCourseOptions.map((course) => (
               <option key={course.id} value={course.title}>
                 {course.title}
               </option>
@@ -725,39 +726,19 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
 /* ---------------- COURSE CARD ---------------- */
 
 function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
-  const iconBackground = {
-    blue: "bg-blue-100 text-blue-700",
-    purple: "bg-purple-100 text-purple-700",
-    pink: "bg-pink-100 text-pink-700",
-    cyan: "bg-cyan-100 text-cyan-700",
-  };
-
   return (
-    <article data-course-id={course.id} className="group flex min-w-0 flex-col rounded-[25px] border border-slate-200/80 bg-white p-5 shadow-[0_8px_35px_rgba(8,43,89,0.045)] transition duration-500 hover:-translate-y-1 hover:border-[#16B8E8]/50 hover:shadow-[0_20px_50px_rgba(8,43,89,0.12)] sm:p-6">
-      <div className="flex items-start justify-between">
-        <div
-          className={`flex h-14 w-14 items-center justify-center rounded-2xl text-2xl ${
-            iconBackground[course.color]
-          }`}
-        >
-          {course.icon}
+    <article data-course-id={course.id} className="home-course-card group flex min-w-0 flex-col rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#16B8E8]/50 hover:shadow-lg sm:p-6">
+      <div className="flex items-start gap-3">
+        <CourseLogo course={course} />
+        <div className="min-w-0 flex-1 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-[.15em] text-[#16B8E8]">{course.category}</span>
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">{course.level}</span>
+          </div>
+          <h3 className="mt-1 break-words text-lg font-extrabold leading-snug text-[#082B59] sm:text-xl">{course.title}</h3>
         </div>
-        <span className="rounded-full bg-amber-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-          {course.level}
-        </span>
       </div>
-
-      <div className="mt-6">
-        <span className="text-xs font-bold uppercase tracking-[0.15em] text-[#16B8E8]">
-          {course.category}
-        </span>
-        <h3 className="mt-2 min-h-[3.5rem] text-xl font-extrabold leading-snug text-[#082B59]">
-          {course.title}
-        </h3>
-        <p className="mt-3 min-h-[66px] text-sm leading-6 text-slate-500">
-          {course.short}
-        </p>
-      </div>
+      <p className="mt-4 min-h-[3.25rem] text-sm leading-6 text-slate-600">{course.short}</p>
 
       <div className="my-5 grid grid-cols-2 gap-3 border-y border-slate-100 py-4">
         <div>
@@ -793,7 +774,7 @@ function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
         onClick={() => onToggleExpanded(course.id)}
         aria-expanded={expanded}
         aria-controls={`course-modules-${course.id}`}
-        className="flex w-full items-center justify-between border-b border-slate-100 pb-4 text-sm font-bold text-[#082B59] transition hover:text-[#16B8E8]"
+        className="mt-auto flex w-full items-center justify-between border-b border-slate-100 pb-4 text-sm font-bold text-[#082B59] transition hover:text-[#16B8E8]"
       >
         Course Modules
         <Icon
@@ -834,11 +815,57 @@ function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
       <button
         type="button"
         onClick={() => onEnroll(course.title)}
-        className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#16B8E8] hover:text-[#082B59]"
+        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#16B8E8] hover:text-[#082B59]"
       >
         Enroll in Course <Icon name="arrow" size={16} />
       </button>
     </article>
+  );
+}
+
+function CourseLogo({ course }) {
+  const title = String(course.title || "").toLowerCase();
+  const kind = title.includes("office") || title.includes("inpage") || title.includes("typing")
+    ? "office"
+    : title.includes("design") || title.includes("brand") || title.includes("graphic")
+      ? "design"
+      : title.includes("video") || title.includes("editing")
+        ? "video"
+        : title.includes("web") || title.includes("frontend") || title.includes("react")
+          ? "web"
+          : title.includes("computer")
+            ? "computer"
+            : "academy";
+  const palette = {
+    office: "bg-blue-50 text-blue-700 ring-blue-100",
+    design: "bg-violet-50 text-violet-700 ring-violet-100",
+    video: "bg-rose-50 text-rose-700 ring-rose-100",
+    web: "bg-cyan-50 text-cyan-800 ring-cyan-100",
+    computer: "bg-amber-50 text-amber-800 ring-amber-100",
+    academy: "bg-slate-100 text-[#082B59] ring-slate-200",
+  };
+  return (
+    <span role="img" aria-label={`${course.title} course icon`} className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ${palette[kind]}`}>
+      <svg aria-hidden="true" viewBox="0 0 48 48" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        {kind === "office" && <><rect x="9" y="7" width="30" height="34" rx="5" /><path d="M17 17h14M17 23h14M17 29h6M28 29h3M17 35h14" /><path d="M12 12h2" /></>}
+        {kind === "design" && <><path d="m10 34 3-8L31 8l9 9-18 18-8 3-4-4Z" /><path d="m27 12 9 9M13 26l9 9M10 39h28" /></>}
+        {kind === "video" && <><path d="M7 15h34v25H7zM7 10h34v8H7z" /><path d="m20 23 11 6-11 6V23Z" /><path d="m14 10 5 8m5-8 5 8m5-8 5 8" /></>}
+        {kind === "web" && <><path d="m17 14-10 10 10 10M31 14l10 10-10 10M27 10l-6 28" /></>}
+        {kind === "computer" && <><rect x="5" y="8" width="38" height="26" rx="4" /><path d="M18 41h12M24 34v7M11 15h26" /><circle cx="24" cy="25" r="4" /></>}
+        {kind === "academy" && <><path d="m24 5 17 9-17 9-17-9 17-9Z" /><path d="M13 20v12c6 7 16 7 22 0V20M41 15v14" /><circle cx="41" cy="32" r="2" /></>}
+      </svg>
+    </span>
+  );
+}
+
+function AcademyCrest({ className = "" }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className={`grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5 ${className}`}>
+      {failed
+        ? <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-xs font-black text-[#082B59]">OA</span>
+        : <img src={LOGO} alt="Oxford Academy crest" className="h-full w-full object-contain" onError={() => setFailed(true)} />}
+    </span>
   );
 }
 
@@ -859,6 +886,7 @@ export default function Home() {
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState("");
   const [adminCourses, setAdminCourses] = useState([]);
+  const [adminSessions, setAdminSessions] = useState([]);
   const [developerOpen, setDeveloperOpen] = useState(false);
   const [slidePaused, setSlidePaused] = useState(false);
 
@@ -877,7 +905,10 @@ export default function Home() {
       import("../lib/admissionsStore").then(({ loadAdminData, ensureAdminDataReady, subscribeAdminData }) => {
         if (!active) return;
         const applyCourses = (data = loadAdminData()) => {
-          if (active) setAdminCourses(Array.isArray(data.courses) ? data.courses : []);
+          if (active) {
+            setAdminCourses(Array.isArray(data.courses) ? data.courses : []);
+            setAdminSessions(Array.isArray(data.sessions) ? data.sessions : []);
+          }
         };
         applyCourses();
         unsubscribe = subscribeAdminData(applyCourses);
@@ -966,7 +997,6 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [slidePaused]);
 
-  const activeCategory = CATEGORIES.includes(category) ? category : "All";
   const catalogCourses = useMemo(() => COURSES.map((course) => {
     const catalogCourse = getCatalogCourse(course.title, adminCourses);
     return {
@@ -976,8 +1006,38 @@ export default function Home() {
       available: catalogCourse?.available !== false,
     };
   }), [adminCourses]);
+  const knownCourseKeys = useMemo(() => new Set(COURSES.map((course) => courseKey(course.title))), []);
+  const customCatalogCourses = useMemo(() => {
+    const seenCourseKeys = new Set();
+    return adminCourses
+      .filter((course) => {
+        const key = courseKey(course.name);
+        if (!key || knownCourseKeys.has(key) || seenCourseKeys.has(key)) return false;
+        seenCourseKeys.add(key);
+        return true;
+      })
+      .map((course) => ({
+      id: course.id,
+      title: course.name,
+      category: "Other",
+      short: "A practical program offered by Oxford Computer Center & Oxford Academy Nushki.",
+      duration: course.duration || "To be announced",
+      schedule: "Monday to Friday · Choose an available session",
+      seats: "Limited Seats",
+      level: "Academy Program",
+      icon: "OX",
+      color: "cyan",
+      modules: ["Course outline provided by the academy", "Guided practice at Oxford Computer Lab"],
+      courseFee: Number(course.fee ?? STANDARD_COURSE_FEE),
+      remainingSeats: Math.max(0, Number(course.seats || 0) - Number(course.enrolled || 0)),
+      available: course.available !== false,
+      }));
+  }, [adminCourses, knownCourseKeys]);
+  const allCatalogCourses = useMemo(() => [...catalogCourses, ...customCatalogCourses], [catalogCourses, customCatalogCourses]);
+  const courseCategories = useMemo(() => customCatalogCourses.length ? [...CATEGORIES, "Other"] : CATEGORIES, [customCatalogCourses.length]);
+  const activeCategory = courseCategories.includes(category) ? category : "All";
   const filteredCourses = useMemo(() => {
-    return catalogCourses.filter((course) => {
+    return allCatalogCourses.filter((course) => {
       const matchesCategory =
         activeCategory === "All" || course.category === activeCategory;
 
@@ -994,19 +1054,20 @@ export default function Home() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [activeCategory, catalogCourses, search]);
+  }, [activeCategory, allCatalogCourses, search]);
 
+  const visibleCourseColumnCount = Math.min(courseColumnCount, Math.max(filteredCourses.length, 1));
   const courseColumns = useMemo(() => {
-    const columns = Array.from({ length: courseColumnCount }, () => []);
+    const columns = Array.from({ length: visibleCourseColumnCount }, () => []);
     filteredCourses.forEach((course, index) => {
-      columns[index % courseColumnCount].push(course);
+      columns[index % visibleCourseColumnCount].push(course);
     });
     return columns;
-  }, [courseColumnCount, filteredCourses]);
+  }, [filteredCourses, visibleCourseColumnCount]);
 
   const selectCategory = (nextCategory) => {
     setExpandedCourseIds(new Set());
-    setCategory(CATEGORIES.includes(nextCategory) ? nextCategory : "All");
+    setCategory(courseCategories.includes(nextCategory) ? nextCategory : "All");
   };
 
   const updateCourseSearch = (nextSearch) => {
@@ -1018,8 +1079,14 @@ export default function Home() {
     setSelectedCourse(course);
     setEnrollOpen(true);
     import("../lib/admissionsStore").then(({ loadAdminData, ensureAdminDataReady }) => {
-      setAdminCourses(loadAdminData().courses || []);
-      void ensureAdminDataReady().then(() => setAdminCourses(loadAdminData().courses || [])).catch(() => {});
+      const snapshot = loadAdminData();
+      setAdminCourses(snapshot.courses || []);
+      setAdminSessions(snapshot.sessions || []);
+      void ensureAdminDataReady().then(() => {
+        const ready = loadAdminData();
+        setAdminCourses(ready.courses || []);
+        setAdminSessions(ready.sessions || []);
+      }).catch(() => {});
     }).catch(() => {});
   };
 
@@ -1043,9 +1110,21 @@ export default function Home() {
     : null;
 
   const slide = HERO_SLIDES[activeSlide];
+  const defaultSessionOverview = [
+    { id: "boys-1", name: "1 Boys Session", time: "09:00 AM - 11:00 AM" },
+    { id: "females-1", name: "1 Females Session", time: "12:00 PM - 02:00 PM" },
+    { id: "females-2", name: "2 Females Session", time: "04:30 PM - 06:30 PM" },
+  ];
+  const sessionsById = new Map(adminSessions.map((session) => [session.id, session]));
+  const sessionOverview = defaultSessionOverview.map((defaultSession) => {
+    const savedSession = sessionsById.get(defaultSession.id);
+    return savedSession
+      ? { ...defaultSession, time: savedSession.time || defaultSession.time }
+      : defaultSession;
+  });
 
   return (
-    <div className="oxford-site min-h-screen overflow-hidden bg-[#f6f8fc] text-slate-800">
+    <div className="oxford-site portal-shell min-h-screen overflow-hidden bg-[#f6f8fc] text-slate-800">
       <style>{`
         html { scroll-behavior: smooth; }
         .oxford-site {
@@ -1142,14 +1221,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
           {/* Branding */}
           <a href="#home" className="flex min-w-0 items-center gap-3">
-            <img
-              src={LOGO}
-              alt="Oxford Academy Crest"
-              className="h-11 w-11 shrink-0 rounded-xl object-contain sm:h-14 sm:w-14"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-            />
+            <AcademyCrest className="h-11 w-11 sm:h-14 sm:w-14" />
             <div className="min-w-0">
               <p
                 className={`truncate text-sm font-black tracking-tight sm:text-base ${
@@ -1193,6 +1265,7 @@ export default function Home() {
 
           {/* Desktop actions */}
           <div className="hidden items-center gap-2 lg:flex">
+            <ThemeToggle compact lightHeader={headerScrolled} className="hidden xl:inline-flex" />
             <button
               onClick={scrollToCourses}
               aria-label="Search courses"
@@ -1225,6 +1298,7 @@ export default function Home() {
           </div>
 
           {/* Mobile menu button */}
+          <ThemeToggle compact lightHeader={headerScrolled} className="xl:hidden" />
           <button
             onClick={() => setMobileMenu(true)}
             aria-label="Open navigation menu"
@@ -1306,7 +1380,7 @@ export default function Home() {
           2. HERO / COMPUTER LAB SLIDER
       ===================================================== */}
 
-      <section id="home" className="relative min-h-[720px] bg-[#061e3d] pt-20">
+      <section id="home" className="relative min-h-[min(760px,90svh)] bg-[#061e3d] pt-20">
         <div className="absolute inset-0 overflow-hidden">
           {HERO_SLIDES.map((item, index) => (
             <div
@@ -1367,9 +1441,9 @@ export default function Home() {
             <div className="mt-9 flex flex-wrap gap-3">
               <button
                 onClick={() => openEnrollment("")}
-                className="group flex items-center gap-3 rounded-xl bg-[#F5B91B] px-7 py-4 text-sm font-black text-[#082B59] shadow-xl shadow-amber-500/20 transition duration-300 hover:-translate-y-1 hover:bg-white"
+                className="group flex min-h-12 items-center gap-3 rounded-xl bg-[#F5B91B] px-6 py-3.5 text-sm font-black text-[#082B59] shadow-lg shadow-amber-500/15 transition duration-300 hover:-translate-y-0.5 hover:bg-white"
               >
-                Enroll Now
+                Apply for Admission
                 <Icon
                   name="arrow"
                   size={18}
@@ -1379,11 +1453,12 @@ export default function Home() {
 
               <a
                 href="#courses"
-                className="flex items-center gap-3 rounded-xl border border-white/30 bg-white/10 px-7 py-4 text-sm font-bold text-white backdrop-blur-md transition hover:border-[#16B8E8] hover:bg-[#16B8E8]/20"
+                className="flex min-h-12 items-center gap-3 rounded-xl border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:border-[#16B8E8] hover:bg-[#16B8E8]/20"
               >
                 Explore Courses
                 <Icon name="right" size={17} />
               </a>
+              <a href={LOGIN_ROUTE} className="flex min-h-12 items-center justify-center rounded-xl border border-white/20 px-6 py-3.5 text-sm font-bold text-white transition hover:border-white/50 hover:bg-white/10">Log in</a>
             </div>
 
             <div className="mt-12 flex flex-wrap items-center gap-6 border-t border-white/15 pt-7">
@@ -1454,31 +1529,17 @@ export default function Home() {
           INTRODUCTION / HIGHLIGHT STRIP
       ===================================================== */}
 
-      <section className="relative z-10 mx-auto mt-8 mb-10 max-w-[1440px] px-5 sm:mt-10 sm:mb-14 sm:px-10 lg:px-16">
-        <div className="grid overflow-hidden rounded-[25px] bg-[#082B59] shadow-2xl shadow-[#082B59]/15 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["laptop", "Modern Learning", "Practical computer education"],
-            ["graduation", "Skill Development", "Learn useful digital skills"],
-            ["users", "Expert Guidance", "Guided learning environment"],
-            ["globe", "Digital Future", "Build your technology journey"],
-          ].map(([icon, title, description], index) => (
-            <div
-              key={title}
-              className={`flex items-center gap-4 px-6 py-7 ${
-                index !== 3 ? "lg:border-r lg:border-white/10" : ""
-              }`}
-            >
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#F5B91B]">
-                <Icon name={icon} size={24} />
-              </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-white">{title}</h3>
-                <p className="mt-1 text-xs leading-5 text-blue-100/65">
-                  {description}
-                </p>
-              </div>
+      <section className="relative z-10 mx-auto mt-6 mb-8 max-w-[1440px] px-4 sm:mt-8 sm:mb-10 sm:px-8 lg:px-12">
+        <div className="overflow-hidden rounded-[22px] border border-[#082B59]/10 bg-white shadow-lg shadow-[#082B59]/[.06]">
+          <div className="grid gap-3 p-4 sm:p-5 lg:grid-cols-[.85fr_2fr] lg:items-center lg:gap-6 lg:p-6">
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-3 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-5">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#082B59] text-[#F5B91B]"><Icon name="laptop" size={22} /></span>
+              <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-cyan-700">Campus schedule</p><h2 className="mt-1 text-base font-black text-[#082B59]">Oxford Computer Lab</h2><p className="mt-0.5 text-xs font-medium text-slate-500">Monday to Friday</p></div>
             </div>
-          ))}
+            <div className="grid gap-2 sm:grid-cols-3">
+              {sessionOverview.slice(0, 3).map((session) => <div key={session.id} className="rounded-xl bg-slate-50 px-3 py-3"><p className="text-xs font-bold text-[#082B59]">{session.name}</p><p className="mt-1 text-[11px] font-medium text-slate-500">{session.time || "Timing set by administration"}</p></div>)}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1613,7 +1674,7 @@ export default function Home() {
             </div>
 
             <div className="ox-category mt-7 flex gap-2 overflow-x-auto pb-3 md:flex-wrap md:justify-center" role="group" aria-label="Filter courses by category">
-              {CATEGORIES.map((item) => (
+              {courseCategories.map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -1633,8 +1694,8 @@ export default function Home() {
 
           {/* Course grid */}
           <div
-            className="mt-8 grid min-w-0 items-start gap-5 lg:gap-6"
-            style={{ gridTemplateColumns: `repeat(${courseColumnCount}, minmax(0, 1fr))` }}
+            className={`mx-auto mt-8 grid min-w-0 items-start gap-5 lg:gap-6 ${visibleCourseColumnCount === 1 ? "max-w-[680px]" : visibleCourseColumnCount === 2 ? "max-w-[1080px]" : ""}`}
+            style={{ gridTemplateColumns: `repeat(${visibleCourseColumnCount}, minmax(0, 1fr))` }}
             aria-live="polite"
             aria-label={`${filteredCourses.length} matching courses`}
           >
@@ -1661,7 +1722,7 @@ export default function Home() {
 
           {filteredCourses.length === 0 && (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 py-16 text-center">
-              <span className="text-4xl">🔎</span>
+              <Icon name="search" size={30} className="text-[#16B8E8]" />
               <h3 className="mt-4 font-black text-[#082B59]">
                 No courses found
               </h3>
@@ -1973,14 +2034,7 @@ export default function Home() {
             {/* Brand */}
             <div>
               <div className="flex items-center gap-3">
-                <img
-                  src={LOGO}
-                  alt="Oxford Academy logo"
-                  className="h-14 w-14 rounded-xl object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                />
+                <AcademyCrest className="h-[68px] w-[68px]" />
                 <div>
                   <h3 className="text-sm font-black tracking-wide">
                     OXFORD COMPUTER CENTER

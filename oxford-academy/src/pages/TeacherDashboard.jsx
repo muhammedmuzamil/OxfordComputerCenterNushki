@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
-import academyLogo from "../assets/oxford-logo.png";
+import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
+import PortalIcon from "../components/PortalIcon";
 import { DEFAULT_ACADEMY_COURSES, getCourseFee, loadAdminData, saveAdminData, subscribeAdminData } from "../lib/admissionsStore";
 
 const FALLBACK_COURSES = DEFAULT_ACADEMY_COURSES;
 
 const TABS = [
-  { id: "overview", label: "Overview", icon: "◈" },
-  { id: "batches", label: "My Batches & Syllabus", icon: "▤" },
-  { id: "attendance", label: "Attendance Register", icon: "✓" },
-  { id: "students", label: "Students & Practical Performance", icon: "♙" },
-  { id: "updates", label: "Assignments & Notices", icon: "▣" },
+  { id: "overview", label: "Overview", icon: "overview" },
+  { id: "batches", label: "My Batches & Syllabus", icon: "courses" },
+  { id: "attendance", label: "Attendance Register", icon: "attendance" },
+  { id: "students", label: "Students & Practical Performance", icon: "students" },
+  { id: "updates", label: "Assignments & Notices", icon: "updates" },
 ];
 
 const ATTENDANCE_STATUSES = ["Present", "Absent", "Late", "Excused"];
@@ -95,7 +96,7 @@ function MetricCard({ label, value, caption, mark, tone = "navy" }) {
     <article className={`min-w-0 rounded-[22px] border p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg ${tones[tone]}`}>
       <div className="flex items-start justify-between gap-3">
         <p className={`text-xs font-black uppercase tracking-wider ${tone === "navy" ? "text-blue-200" : "text-slate-500"}`}>{label}</p>
-        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone === "navy" ? "bg-white/10 text-[#F5B91B]" : "bg-[#082B59]/5 text-cyan-700"}`}>{mark}</span>
+        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone === "navy" ? "bg-white/10 text-[#F5B91B]" : "bg-[#082B59]/5 text-cyan-700"}`}><PortalIcon name={mark} size={18} /></span>
       </div>
       <p className="mt-4 break-words text-3xl font-black tracking-tight">{value}</p>
       <p className={`mt-1 text-xs ${tone === "navy" ? "text-blue-200" : "text-slate-500"}`}>{caption}</p>
@@ -136,7 +137,6 @@ export default function TeacherDashboard({
   const [attendanceBatchId, setAttendanceBatchId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(toLocalDateISO());
   const [showArchived, setShowArchived] = useState(false);
-  const [logoFailed, setLogoFailed] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [evaluationForm, setEvaluationForm] = useState({ score: "", status: "Not Evaluated", feedback: "" });
@@ -425,7 +425,7 @@ export default function TeacherDashboard({
   const secondaryButton = "inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-[#082B59] transition hover:border-cyan-300 hover:bg-cyan-50";
 
   return (
-    <div className="teacher-dashboard min-h-screen w-full overflow-x-hidden bg-[#f3f6fb] text-slate-800">
+    <div className="teacher-dashboard portal-shell min-h-screen w-full overflow-x-hidden bg-[#f3f6fb] text-slate-800">
       <style>{`
         @keyframes teacherFadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes teacherModalIn { from { opacity: 0; transform: translateY(16px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -444,39 +444,14 @@ export default function TeacherDashboard({
         }
       `}</style>
 
-      <header className="no-print sticky top-0 z-40 border-b border-white/10 bg-[#082B59]/95 text-white shadow-xl backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1.5">
-              {logoFailed ? <span className="grid h-full w-full place-items-center rounded-lg bg-[#F5B91B] text-sm font-black text-[#082B59]">OA</span> : <img src={academyLogo} alt="Oxford Academy crest" className="h-full w-full object-contain" onError={() => setLogoFailed(true)} />}
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-black sm:text-base">Oxford Computer Center</p>
-              <p className="hidden text-[10px] text-blue-200 sm:block">Oxford Academy Nushki · Est. 2015</p>
-              <p className="hidden text-[10px] text-[#F5B91B] xl:block">رب زدني علماً · Learn • Grow • Excel</p>
-            </div>
-          </div>
-
-          <label className="hidden min-w-0 max-w-md flex-1 lg:block">
-            <span className="sr-only">Search students, batches, assignments, and notices</span>
-            <input value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300" placeholder="Search students, batches, notices..." />
-          </label>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="hidden rounded-xl border border-[#F5B91B]/35 bg-white/5 px-3 py-2 text-right text-[10px] leading-4 text-blue-100 md:block">
-              <span className="block font-black text-[#F5B91B]">Faculty Portal · Live</span>{todayLabel}
-            </div>
-            <button type="button" onClick={() => window.location.assign("/home")} className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-bold transition hover:bg-white/10 sm:px-4 sm:text-sm">Home</button>
-            <button type="button" onClick={handleSignOut} disabled={isSigningOut} className="min-h-11 rounded-xl bg-[#F5B91B] px-3 text-xs font-black text-[#082B59] transition hover:bg-yellow-300 disabled:opacity-60 sm:px-4 sm:text-sm">{isSigningOut ? "Signing out…" : "Sign out"}</button>
-          </div>
-        </div>
-        <div className="px-4 pb-3 sm:px-6 lg:hidden">
-          <input value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} aria-label="Search students, batches, assignments, and notices" className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white outline-none placeholder:text-blue-200/70 focus:border-cyan-300" placeholder="Search students, batches, notices..." />
-        </div>
-        <nav className="teacher-scroll flex gap-2 overflow-x-auto px-4 pb-3 sm:px-6 lg:mx-auto lg:max-w-[1600px] lg:px-8" aria-label="Teacher dashboard sections">
-          {TABS.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={activeTab === tab.id ? "page" : undefined} className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-bold transition sm:text-sm ${activeTab === tab.id ? "bg-white text-[#082B59] shadow-lg" : "bg-white/10 text-blue-100 hover:bg-white/20"}`}><span className="mr-2 text-[#F5B91B]">{tab.icon}</span>{tab.label}</button>)}
-        </nav>
-      </header>
+      <PortalDashboardHeader
+        tabs={TABS}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        portalLabel="Faculty Portal"
+        onSignOut={handleSignOut}
+        isSigningOut={isSigningOut}
+      />
 
       <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {signOutError && <div role="alert" className="no-print mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{signOutError}</div>}
@@ -494,13 +469,19 @@ export default function TeacherDashboard({
           </div>
         </section>
 
+        <PortalSearch
+          value={globalSearch}
+          onChange={setGlobalSearch}
+          placeholder="Search students, batches, and class updates"
+        />
+
         {activeTab === "overview" && (
           <section key="overview" className="teacher-enter space-y-6">
             <div className="no-print grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard label="Assigned Courses" value={assignedCourses.length} caption={assignedCourses.length ? assignedCourses.join(", ") : "No course assignment linked yet"} mark="▦" tone="navy" />
-              <MetricCard label="Active Batches" value={assignedBatches.length} caption={assignedBatches.length ? "Faculty roster assignments" : `${batches.length} academy batches available to filter`} mark="▤" tone="gold" />
-              <MetricCard label="Enrolled Students" value={facultyStudents.length} caption="Approved or explicitly enrolled records" mark="♙" tone="cyan" />
-              <MetricCard label="Today's Attendance Rate" value={`${todayAttendanceRate}%`} caption={`${todayPresentCount} present · ${todayMarkedCount} marked`} mark="✓" tone="slate" />
+              <MetricCard label="Assigned Courses" value={assignedCourses.length} caption={assignedCourses.length ? assignedCourses.join(", ") : "No course assignment linked yet"} mark="courses" tone="navy" />
+              <MetricCard label="Active Batches" value={assignedBatches.length} caption={assignedBatches.length ? "Faculty roster assignments" : `${batches.length} academy batches available to filter`} mark="calendar" tone="gold" />
+              <MetricCard label="Enrolled Students" value={facultyStudents.length} caption="Approved or explicitly enrolled records" mark="students" tone="cyan" />
+              <MetricCard label="Today's Attendance Rate" value={`${todayAttendanceRate}%`} caption={`${todayPresentCount} present · ${todayMarkedCount} marked`} mark="attendance" tone="slate" />
             </div>
 
             <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
@@ -614,7 +595,7 @@ export default function TeacherDashboard({
           </section>
         )}
 
-        <footer className="no-print mt-10 border-t border-slate-200 py-6 text-center"><p className="text-xs font-bold text-slate-500">OXFORD COMPUTER CENTER & OXFORD ACADEMY · NUSHKI</p><p className="mt-1 text-[11px] text-slate-400">رب زدني علماً · Learn • Grow • Excel</p><p className="mt-1 text-[10px] font-semibold text-slate-400">Faculty Control Center · Engineered by Muhammed Muzamil</p></footer>
+        <PortalDashboardFooter portalLabel="Faculty Control Center" />
 
         <section aria-hidden="true" className="teacher-print-area pointer-events-none absolute left-[-10000px] top-0 w-full bg-white p-6 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Faculty Summary · {todayLabel}</p><p className="mt-1">رب زدني علماً · Learn • Grow • Excel</p></header>
