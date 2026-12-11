@@ -6,6 +6,9 @@ const COLLECTIONS = ["admissions", "students", "courses", "batches", "sessions",
 const OBJECTS = ["attendanceRecords", "syllabusProgress", "studentEvaluations"];
 const SEEDED_BATCH_IDS = new Set(["BC-01", "GD-01", "VE-01", "WD-01", "MO-01"]);
 const SEEDED_TEACHER_IDS = new Set(["T-001", "T-002", "T-003"]);
+const LEGACY_SAMPLE_STUDENT_IDS = new Set(["OXF-2026-007"]);
+const LEGACY_SAMPLE_NAMES = new Set(["muhammedmuzamil", "muhammadibrahim"]);
+const LEGACY_SAMPLE_PHONES = new Set(["03196678064"]);
 export const ACADEMY_LAB_NAME = "Oxford Computer Lab";
 const SCHOOL_DAYS = "Monday to Friday";
 const COURSE_FEE = 1000;
@@ -61,6 +64,29 @@ function normalizeCourseFee(value, fallback = COURSE_FEE) {
 function normalizeSeatCount(value, fallback = 20) {
   const seats = Number(value);
   return Number.isFinite(seats) && seats >= 0 ? Math.floor(seats) : fallback;
+}
+
+function containsControlCharacters(value) {
+  return Array.from(String(value || "")).some((character) => {
+    const code = character.codePointAt(0);
+    return (code < 32 && ![9, 10, 13].includes(code)) || (code >= 127 && code <= 159);
+  });
+}
+
+function hasRecordValue(value) {
+  return value !== undefined && value !== null && String(value).trim().length > 0;
+}
+
+function isKnownSamplePersonRecord(record) {
+  if (!record || typeof record !== "object") return false;
+  const ids = [record.id, record.studentId].map((value) => String(value || "").trim());
+  const names = [record.name, record.studentName, record.applicantName]
+    .map((value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const phones = [record.phone, record.currentPhone, record.requestedPhone, record.studentPhone]
+    .map((value) => String(value || "").replace(/\D/g, ""));
+  return ids.some((id) => LEGACY_SAMPLE_STUDENT_IDS.has(id))
+    || names.some((name) => LEGACY_SAMPLE_NAMES.has(name))
+    || phones.some((phone) => LEGACY_SAMPLE_PHONES.has(phone));
 }
 
 function normalizeImageDataUrl(value) {
@@ -148,7 +174,9 @@ function isTestRecord(record) {
 }
 
 function isSeededTeacher(record) {
-  return SEEDED_TEACHER_IDS.has(String(record?.id || ""));
+  if (!SEEDED_TEACHER_IDS.has(String(record?.id || ""))) return false;
+  // Older seeded IDs may have since been linked to real faculty accounts.
+  return !String(record?.userId || "").trim() && !String(record?.email || "").trim();
 }
 
 function isSeededNotice(record) {
@@ -187,14 +215,15 @@ function normalizeData(value) {
     };
     return { ...session, time: formatSessionTime(session) };
   });
-  const courseRecords = pruneRecords("courses", source.courses, isTestRecord).map((course) => {
+  const courseRecords = pruneRecords("courses", source.courses, (course) => isTestRecord(course)
+    || !hasRecordValue(course?.id) || !hasRecordValue(course?.name)).map((course) => {
     const name = String(course.name || "").trim() === "MS Office & Digital Productivity"
       ? "MS Office"
-      : String(course.name || "Course");
+      : String(course.name || "").trim();
     const defaults = DEFAULT_ACADEMY_COURSES.find((item) => normalizeCourseName(item.name) === normalizeCourseName(name));
     return {
       ...course,
-      id: String(course.id || defaults?.id || "COURSE"),
+      id: String(course.id || defaults?.id || ""),
       name,
       duration: String(course.duration ?? defaults?.duration ?? ""),
       fee: normalizeCourseFee(course.fee, defaults?.fee ?? COURSE_FEE),
@@ -221,6 +250,7 @@ function normalizeData(value) {
   const sessionById = new Map(sessions.map((session) => [session.id, session]));
   const batches = pruneRecords("batches", source.batches, (batch) =>
     SEEDED_BATCH_IDS.has(String(batch?.id || "")) || isTestRecord(batch)
+      || !hasRecordValue(batch?.id) || !hasRecordValue(batch?.course)
   ).map((batch, index) => {
     const priorShift = String(batch.shift || "").trim().toLowerCase();
     const session = sessionById.get(batch.sessionId)
@@ -228,10 +258,10 @@ function normalizeData(value) {
       || sessions[index % sessions.length];
     return {
       ...batch,
-      id: String(batch.id || "BATCH"),
+      id: String(batch.id),
       course: String(batch.course || "").trim() === "MS Office & Digital Productivity"
         ? "MS Office"
-        : String(batch.course || "Course pending"),
+        : String(batch.course || "").trim(),
       room: ACADEMY_LAB_NAME,
       sessionId: session.id,
       shift: session.name,
@@ -252,17 +282,20 @@ function normalizeData(value) {
     return sessions[index % sessions.length];
   };
   const sourceAdmissions = Array.isArray(source.admissions) ? source.admissions : [];
+  const invalidAdmission = (admission) => isTestRecord(admission) || isKnownSamplePersonRecord(admission)
+    || !hasRecordValue(admission?.id) || !hasRecordValue(admission?.name) || !hasRecordValue(admission?.course);
   const removedAdmissionIds = new Set(sourceAdmissions
-    .filter((admission, index) => isTestRecord(admission) || deletedRecordIds.admissions.has(keyOf(admission, index)))
-    .map((admission) => String(admission?.id || "")));
-  const admissions = pruneRecords("admissions", sourceAdmissions, isTestRecord).map((admission, index) => {
+    .filter((admission, index) => invalidAdmission(admission) || deletedRecordIds.admissions.has(keyOf(admission, index)))
+    .map((admission) => String(admission?.id || ""))
+    .filter(Boolean));
+  const admissions = pruneRecords("admissions", sourceAdmissions, invalidAdmission).map((admission, index) => {
     const session = sessionForValue(admission.sessionId || admission.preferredSession || admission.batch || admission.preferredBatch, index);
     const legacyCourseName = String(admission.course || "").trim() === "MS Office & Digital Productivity" ? "MS Office" : admission.course;
     const catalogCourse = courseFor(legacyCourseName);
     return {
       ...admission,
-      id: String(admission.id ?? "ADM-PENDING"),
-      name: sanitizePlainText(admission.name || "Unnamed applicant", 100),
+      id: String(admission.id),
+      name: sanitizePlainText(admission.name, 100),
       father: sanitizePlainText(admission.father || admission.guardianName || "", 100),
       email: sanitizePlainText(admission.email, 254).toLowerCase(),
       phone: sanitizePlainText(admission.phone, 18),
@@ -271,7 +304,7 @@ function normalizeData(value) {
       photoDataUrl: normalizeImageDataUrl(admission.photoDataUrl),
       avatarStyle: ["Male", "Female"].includes(admission.avatarStyle) ? admission.avatarStyle : "",
       readinessAnswers: cleanAnswers(admission.readinessAnswers),
-      course: String(legacyCourseName || "Course pending"),
+      course: String(legacyCourseName || "").trim(),
       fee: normalizeCourseFee(catalogCourse?.fee ?? admission.fee, COURSE_FEE),
       status: String(admission.status || "New"),
       sessionId: session.id,
@@ -285,7 +318,9 @@ function normalizeData(value) {
   for (let index = 0; index < sourceStudents.length; index += 1) {
     const student = sourceStudents[index];
     const studentRecordId = keyOf(student, index);
-    if (isTestRecord(student) || removedAdmissionIds.has(String(student?.admissionId || ""))
+    if (isTestRecord(student) || isKnownSamplePersonRecord(student) || !hasRecordValue(student?.id || student?.studentId)
+      || !hasRecordValue(student?.name) || !hasRecordValue(student?.course)
+      || removedAdmissionIds.has(String(student?.admissionId || ""))
       || deletedRecordIds.students.has(studentRecordId)) {
       const studentId = student?.id ?? student?.studentId;
       if (studentId !== undefined && studentId !== null) deletedStudentIds.add(String(studentId));
@@ -293,7 +328,9 @@ function normalizeData(value) {
     }
   }
   const students = sourceStudents.filter((student, index) => !deletedRecordIds.students.has(keyOf(student, index))
-    && !isTestRecord(student) && !removedAdmissionIds.has(String(student?.admissionId || ""))).map((student, index) => {
+    && hasRecordValue(student?.id || student?.studentId) && hasRecordValue(student?.name) && hasRecordValue(student?.course)
+    && !isTestRecord(student) && !isKnownSamplePersonRecord(student)
+    && !removedAdmissionIds.has(String(student?.admissionId || ""))).map((student, index) => {
     const originalBatch = student.batchId || student.batch;
     const hasDeletedBatch = deletedRecordIds.batches.has(String(originalBatch || ""));
     const actualBatch = hasDeletedBatch ? "Unassigned" : originalBatch;
@@ -302,7 +339,7 @@ function normalizeData(value) {
     const sessionValue = sessions.some((item) => item.id === actualBatch || item.name === actualBatch);
     const normalizedCourse = String(student.course || "").trim() === "MS Office & Digital Productivity"
       ? "MS Office"
-      : String(student.course || "Course pending");
+      : String(student.course || "").trim();
     const catalogCourse = courseFor(normalizedCourse);
     const currentFee = normalizeCourseFee(catalogCourse?.fee ?? student.fee, COURSE_FEE);
     const rawHistory = Array.isArray(student.history) ? student.history : [];
@@ -314,8 +351,8 @@ function normalizeData(value) {
     }));
     return {
       ...student,
-      id: String(student.id || student.studentId || "OXF-PENDING"),
-      name: sanitizePlainText(student.name || "Unnamed student", 100),
+      id: String(student.id || student.studentId),
+      name: sanitizePlainText(student.name, 100),
       father: sanitizePlainText(student.father || student.guardianName || "", 100),
       email: sanitizePlainText(student.email, 254).toLowerCase(),
       phone: sanitizePlainText(student.phone, 18),
@@ -344,7 +381,9 @@ function normalizeData(value) {
     course.enrolled = students.filter((student) => [student.course, ...(Array.isArray(student.courses) ? student.courses : [])]
       .some((name) => normalizeCourseName(name) === normalizeCourseName(course.name))).length;
   }
-  const teachers = pruneRecords("teachers", source.teachers, (teacher) => isSeededTeacher(teacher) || isTestRecord(teacher))
+  const teachers = pruneRecords("teachers", source.teachers, (teacher) => isSeededTeacher(teacher)
+    || isTestRecord(teacher)
+    || !hasRecordValue(teacher?.id) || !hasRecordValue(teacher?.name))
     .map((teacher) => {
     const assignedBatch = (Array.isArray(teacher.batch) ? teacher.batch.map((id) => String(id).trim()) : String(teacher.batch || "").split(",").map((id) => id.trim()))
       .filter((id) => id && !SEEDED_BATCH_IDS.has(id) && !deletedRecordIds.batches.has(id))
@@ -355,8 +394,8 @@ function normalizeData(value) {
       .map((batch) => batch.time))];
     return {
       ...teacher,
-      id: String(teacher.id || "TEACHER"),
-      name: sanitizePlainText(teacher.name || "Faculty member", 100),
+      id: String(teacher.id),
+      name: sanitizePlainText(teacher.name, 100),
       email: sanitizePlainText(teacher.email, 254).toLowerCase(),
       phone: sanitizePlainText(teacher.phone, 18),
       photoDataUrl: normalizeImageDataUrl(teacher.photoDataUrl),
@@ -378,7 +417,8 @@ function normalizeData(value) {
       .flatMap(([groupId, records]) => {
         if (String(groupId).split("::").some((part) => SEEDED_BATCH_IDS.has(part) || deletedRecordIds.batches.has(part)) || isTestRecord({ id: groupId })) return [];
         const activeRecords = Object.fromEntries(
-          Object.entries(records || {}).filter(([studentId, record]) => !deletedStudentIds.has(String(studentId))
+          Object.entries(records || {}).filter(([studentId, record]) => !LEGACY_SAMPLE_STUDENT_IDS.has(String(studentId))
+            && !deletedStudentIds.has(String(studentId))
             && !deletedRecordIds.students.has(String(studentId)) && !isTestRecord({ id: studentId }) && !isTestRecord(record))
         );
         return Object.keys(activeRecords).length ? [[groupId, activeRecords]] : [];
@@ -386,7 +426,8 @@ function normalizeData(value) {
   );
   const studentEvaluations = Object.fromEntries(
     Object.entries(source.studentEvaluations && typeof source.studentEvaluations === "object" ? source.studentEvaluations : {})
-      .filter(([studentId, evaluation]) => !deletedStudentIds.has(String(studentId))
+      .filter(([studentId, evaluation]) => !LEGACY_SAMPLE_STUDENT_IDS.has(String(studentId))
+        && !deletedStudentIds.has(String(studentId))
         && !deletedRecordIds.students.has(String(studentId))
         && !isTestRecord({ id: studentId }) && !isTestRecord(evaluation))
   );
@@ -396,12 +437,15 @@ function normalizeData(value) {
         && !deletedRecordIds.batches.has(String(batchId))
         && !isTestRecord({ id: batchId }) && !isTestRecord(progress))
   );
-  const notices = pruneRecords("notices", source.notices, (notice) => isSeededNotice(notice) || isTestRecord(notice));
+  const notices = pruneRecords("notices", source.notices, (notice) => isSeededNotice(notice) || isTestRecord(notice)
+    || !hasRecordValue(notice?.id) || !hasRecordValue(notice?.title) || !hasRecordValue(notice?.message));
   const assignments = pruneRecords("assignments", source.assignments, (assignment) => isTestRecord(assignment)
     || (assignment.targetType === "batch" && deletedRecordIds.batches.has(String(assignment.targetId || ""))));
-  const profileEditRequests = pruneRecords("profileEditRequests", source.profileEditRequests, isTestRecord).map((request) => ({
+  const profileEditRequests = pruneRecords("profileEditRequests", source.profileEditRequests, (request) => isTestRecord(request)
+    || isKnownSamplePersonRecord(request)
+    || !hasRecordValue(request?.id) || !hasRecordValue(request?.studentName)).map((request) => ({
     ...request,
-    id: String(request.id || "PROFILE-REQUEST"),
+    id: String(request.id),
     studentId: String(request.studentId || ""),
     userId: String(request.userId || ""),
     userEmail: String(request.userEmail || ""),
@@ -659,6 +703,9 @@ export function hasStoredAdminDataField(field) {
 
 export function saveAdminData(patch) {
   const current = readLocal();
+  if (["teachers", "batches", "students"].some((field) => Object.hasOwn(patch, field))) {
+    remoteRoleContextCache = { userId: "", expiresAt: 0, value: null };
+  }
   const deletedRecordIds = Object.fromEntries(COLLECTIONS.map((field) => [
     field,
     new Set(current._deletedRecordIds?.[field] || []),
@@ -729,6 +776,104 @@ async function syncOwnProfilePhoto(role, userId, photoDataUrl, avatarStyle) {
   } catch {
     return { configured: true, synced: false };
   }
+}
+
+async function syncOwnTeacherProfile(userId, email, profileDetails) {
+  try {
+    const { supabase, supabaseConfigured } = await getSupabaseModule();
+    if (!supabaseConfigured) return { configured: false, synced: false };
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const sessionUser = sessionData?.session?.user;
+    if (sessionError || !sessionUser?.id || String(sessionUser.id) !== userId) {
+      return { configured: true, synced: false };
+    }
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id, role")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError || profile?.id !== userId || normalizeRole(profile.role) !== "teacher") {
+      return { configured: true, synced: false };
+    }
+    const { error } = await supabase.rpc("update_own_oxford_teacher_profile", {
+      p_profile: {
+        ...profileDetails,
+        email: String(email || sessionUser.email || "").trim().toLowerCase(),
+      },
+    });
+    return { configured: true, synced: !error };
+  } catch {
+    return { configured: true, synced: false };
+  }
+}
+
+export async function updateOwnTeacherProfile({ userId, email = "", name = "", phone = "", gender = "", qualification = "", designation = "", photoDataUrl = "", avatarStyle = "" } = {}) {
+  const id = sanitizePlainText(userId, 100);
+  const cleanEmail = sanitizePlainText(email, 254).toLowerCase();
+  const cleanName = sanitizePlainText(name, 100);
+  const cleanPhone = sanitizePlainText(phone, 18);
+  const cleanGender = ["Male", "Female"].includes(gender) ? gender : "";
+  const cleanQualification = sanitizePlainText(qualification, 120);
+  const cleanDesignation = sanitizePlainText(designation, 80);
+  const cleanPhoto = normalizeImageDataUrl(photoDataUrl);
+  const cleanAvatar = ["Male", "Female"].includes(avatarStyle) ? avatarStyle : "";
+  const validationErrors = [];
+  if (!cleanName) validationErrors.push("Enter your name.");
+  else if (String(name || "").length > 100 || containsControlCharacters(name)) validationErrors.push("Name must be 100 characters or fewer and contain no control characters.");
+  if (String(phone || "").length > 18 || containsControlCharacters(phone)) validationErrors.push("Contact number must be 18 characters or fewer and contain no control characters.");
+  if (cleanPhone) {
+    const phoneDigits = cleanPhone.replace(/\D/g, "");
+    if (!/^\+?[0-9\s()-]{10,18}$/.test(cleanPhone) || phoneDigits.length < 10 || phoneDigits.length > 15) {
+      validationErrors.push("Enter a valid contact number with 10–15 digits.");
+    }
+  }
+  if (!id) validationErrors.push("Your signed-in teacher account could not be verified.");
+  if (String(qualification || "").length > 120 || containsControlCharacters(qualification)) {
+    validationErrors.push("Qualification or notes must be 120 characters or fewer.");
+  }
+  if (String(designation || "").length > 80 || containsControlCharacters(designation)) {
+    validationErrors.push("Designation must be 80 characters or fewer.");
+  }
+  if (gender && !cleanGender) validationErrors.push("Choose Male or Female, or leave gender not specified.");
+  if (photoDataUrl && !cleanPhoto) validationErrors.push("Choose a supported compressed profile image.");
+  if (validationErrors.length) return { validationErrors };
+
+  const current = readLocal();
+  const matchesTeacher = (teacher) => String(teacher.userId || "") === id
+    || (cleanEmail && String(teacher.email || "").trim().toLowerCase() === cleanEmail);
+  const linkedTeacher = current.teachers.find(matchesTeacher);
+  const teacherId = linkedTeacher?.id || `FAC-${id}`;
+  const nextTeacher = {
+    ...linkedTeacher,
+    id: teacherId,
+    userId: id,
+    email: cleanEmail,
+    name: cleanName,
+    phone: cleanPhone,
+    gender: cleanGender,
+    qualification: cleanQualification,
+    role: cleanDesignation || "Instructor",
+    photoDataUrl: cleanPhoto,
+    avatarStyle: cleanAvatar,
+  };
+  const teachers = linkedTeacher
+    ? current.teachers.map((teacher) => matchesTeacher(teacher) ? nextTeacher : teacher)
+    : [...current.teachers, nextTeacher];
+  const saved = saveLocal(normalizeData({
+    ...current,
+    teachers,
+    _storedFields: [...new Set([...current._storedFields, "teachers"])],
+  }));
+  const syncPromise = syncOwnTeacherProfile(id, cleanEmail, {
+    name: cleanName,
+    phone: cleanPhone,
+    gender: cleanGender,
+    qualification: cleanQualification,
+    designation: cleanDesignation || "Instructor",
+    photoDataUrl: cleanPhoto,
+    avatarStyle: cleanAvatar,
+  });
+  return { data: saved.data, persisted: saved.persisted, syncPromise };
 }
 
 export async function updateOwnProfilePhoto({ role, userId, email = "", name = "", photoDataUrl = "", avatarStyle = "" } = {}) {
@@ -1141,7 +1286,12 @@ export function createProfileEditRequest(details) {
 export function subscribeAdminData(onChange) {
   if (typeof window === "undefined") return () => {};
   const notifyChange = () => onChange(readLocal());
-  const onStorage = (event) => { if (event.key === STORAGE_KEY) notifyChange(); };
+    const onStorage = (event) => {
+      if (event.key === STORAGE_KEY) {
+        remoteRoleContextCache = { userId: "", expiresAt: 0, value: null };
+        notifyChange();
+      }
+    };
   window.addEventListener(CHANGE_EVENT, notifyChange);
   window.addEventListener("storage", onStorage);
   void ensureHydrated();

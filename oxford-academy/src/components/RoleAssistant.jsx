@@ -21,64 +21,107 @@ function RobotMascot({ className = "" }) {
   );
 }
 
+function startsInPeriod(time, period) {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(time || "").trim());
+  if (!match) return false;
+  let hour = Number(match[1]);
+  if (match[3]?.toUpperCase() === "PM" && hour < 12) hour += 12;
+  if (match[3]?.toUpperCase() === "AM" && hour === 12) hour = 0;
+  if (period === "morning") return hour >= 5 && hour < 12;
+  if (period === "afternoon") return hour >= 12 && hour < 16;
+  return hour >= 16 && hour < 24;
+}
+
 function answerQuestion(role, prompt, context) {
-  const question = prompt.toLowerCase();
+  const question = String(prompt || "").trim().toLowerCase();
+  const normalizedRole = ({ administrator: "admin", faculty: "teacher", instructor: "teacher", learner: "student" })[String(role || "public").trim().toLowerCase()] || String(role || "public").trim().toLowerCase();
+  const scopedRole = ["admin", "teacher", "student"].includes(normalizedRole) ? normalizedRole : "public";
   const courses = Array.isArray(context.courses) ? context.courses : [];
   const sessions = Array.isArray(context.sessions) ? context.sessions : [];
+  const updates = Array.isArray(context.activeUpdates) ? context.activeUpdates : [];
+  const greeting = /^(hello|hi|hey|help|start|what can you do)[?.! ]*$/.test(question);
 
-  if (/\b(hello|hi|help|start)\b/.test(question)) {
-    return `I can help with ${role === "public" ? "public courses, timings, and admissions" : "information visible in your " + role + " portal"}. Ask a question below.`;
+  if (greeting) {
+    return `I can answer from ${scopedRole === "public" ? "public course, session, and admission information" : `the information available in your ${scopedRole} portal`}. If a detail is not in that information, I’ll say so.`;
   }
-  if (/course|program|fee|price|cost|seat/.test(question)) {
-    if (role === "student" && /fee|price|cost/.test(question) && context.student?.feeAmount != null) {
-      return `Your fee is Rs. ${Number(context.student.feeAmount).toLocaleString()} and your current payment status is ${context.feeStatus || "not available"}.`;
-    }
-    if (!courses.length) return "Course, fee, and seat details are not available in the records visible to this view yet.";
-    const namedCourses = courses.filter((course) => question.includes(String(course.name || "").toLowerCase()));
-    const genericWords = new Set(["a", "an", "and", "the", "for", "of", "in", "on", "is", "are", "what", "which", "how", "much", "does", "do", "tell", "me", "about", "show", "list", "available", "offered", "all", "course", "courses", "program", "programs", "fee", "fees", "price", "prices", "cost", "costs", "seat", "seats", "can", "you", "please", "current"]);
-    const specificWords = question.split(/[^a-z0-9]+/).filter((word) => word.length > 1 && !genericWords.has(word));
-    if (!namedCourses.length && specificWords.length) return "That specific course or item is not listed in the records visible to this view.";
+  if (/\b(fee|fees|price|cost|tuition|payment)\b/.test(question) && scopedRole === "student") {
+    if (context.student?.feeAmount == null) return "No fee amount is linked to your approved student record yet. Contact academy administration if you believe this is incorrect.";
+    return `Your course fee is Rs. ${Number(context.student.feeAmount).toLocaleString()}. Payment status: ${context.feeStatus || "not available in your record"}.`;
+  }
+  if (/\b(course|courses|program|programs|fee|fees|price|cost|seat|seats)\b/.test(question)) {
+    if (!courses.length) return "Course details are not available in the records visible to this view yet.";
+    const namedCourses = courses.filter((course) => {
+      const name = String(course.name || "").trim().toLowerCase();
+      return name && question.includes(name);
+    });
+    const generalCourseTerms = new Set(["a", "an", "and", "are", "all", "about", "available", "can", "cost", "costs", "course", "courses", "current", "do", "does", "fee", "fees", "for", "have", "how", "i", "in", "is", "learn", "list", "many", "me", "much", "my", "of", "offer", "offered", "please", "program", "programs", "price", "prices", "seat", "seats", "show", "study", "take", "teach", "tell", "the", "there", "what", "which", "with", "you", "your"]);
+    const specificTerms = question.split(/[^a-z0-9]+/).filter((term) => term && !generalCourseTerms.has(term));
+    if (!namedCourses.length && specificTerms.length) return "That course name is not listed in the course records visible to this view.";
     const selectedCourses = namedCourses.length ? namedCourses : courses;
-    return selectedCourses.map((course) => `${course.name}${course.fee != null ? ` — Rs. ${Number(course.fee).toLocaleString()}` : ""}${course.seats != null ? `, ${course.seats} seats` : ""}`).join("\n");
+    return selectedCourses.slice(0, 8).map((course) => {
+      const details = [course.fee != null ? `Rs. ${Number(course.fee).toLocaleString()}` : "fee not listed"];
+      if (course.seats != null) details.push(`${course.seats} seats`);
+      return `${course.name}: ${details.join(" · ")}`;
+    }).join("\n");
   }
-  if (/time|timing|schedule|session|batch|day/.test(question)) {
-    if (!sessions.length) return "No schedule is available in the records visible to this view yet.";
-    const namedSessions = sessions.filter((session) => question.includes(String(session.name || "").toLowerCase()) || question.includes(String(session.id || "").toLowerCase()));
-    if (!namedSessions.length && /\b(morning|afternoon|evening|boys|females?)\b|\bbatch\s+[a-z0-9-]+\b/.test(question)) return "That specific session or batch is not listed in the schedule visible to this view.";
+  if (/\b(time|timing|schedule|session|batch|day|when|hours)\b/.test(question)) {
+    if (!sessions.length) return "No schedule is linked to this view yet.";
+    const namedSessions = sessions.filter((session) => {
+      const values = [session.name, session.id, session.course].map((value) => String(value || "").trim().toLowerCase()).filter(Boolean);
+      return values.some((value) => question.includes(value))
+        || ["morning", "afternoon", "evening"].some((period) => question.includes(period) && startsInPeriod(session.time, period));
+    });
+    if (!namedSessions.length && /\b(boys?|females?|morning|afternoon|evening|batch\s+[a-z0-9-]+)\b/.test(question)) {
+      return "That specific session or batch is not listed in the schedule visible to this view.";
+    }
     const selectedSessions = namedSessions.length ? namedSessions : sessions;
-    return selectedSessions.map((session) => `${session.name || session.id}: ${session.days || "Days not listed"}, ${session.time || "Timing not listed"}`).join("\n");
+    return selectedSessions.slice(0, 8).map((session) => {
+      const name = session.name || session.id || "Session";
+      const course = session.course ? ` · ${session.course}` : "";
+      return `${name}${course}: ${session.days || "days not listed"} · ${session.time || "timing not listed"}`;
+    }).join("\n");
   }
-  if (/admission|apply|enrol|enroll|register/.test(question)) {
-    if (role === "public") return "Choose a listed course, open Apply for Admission, complete the contact and session details, then submit. The request remains pending until academy administration reviews it.";
-    if (role === "student") return context.admissionStatus
-      ? `Your latest application is ${context.admissionStatus}. ${context.recommendation || "No additional recommendation is recorded."}`
-      : "Your admission status is not linked to this account in the available records. Contact academy administration for help.";
-    return role === "admin"
-      ? "Open Admissions in Overview to inspect a request, update its status, or approve it. Approval links the learner to a course and batch."
-      : "Approved students in your linked batches appear in your roster. Admission decisions are handled by academy administration.";
+  if (/\b(admission|apply|enrol|enroll|register|application|waitlist|waitlisted|approved|approval)\b/.test(question)) {
+    if (scopedRole === "public") return "Use Apply for Admission on the main website, complete the required details, and submit the request. It remains pending until an administrator makes a decision.";
+    if (scopedRole === "student") return context.admissionStatus
+      ? `Your latest application status is ${context.admissionStatus}.${context.recommendation ? ` Recommendation: ${context.recommendation}` : " No recommendation is recorded."}`
+      : "An admission status linked to your account is not available. Contact academy administration for help.";
+    if (scopedRole === "admin") return `There are ${Number(context.admissions) || 0} admission requests in the current admin view. Review them in Admissions to make or update a decision.`;
+    return "Admission decisions are handled by academy administration. Approved students assigned to your batches appear in your roster.";
   }
-  if (/attendance|present|absent|late/.test(question)) {
-    if (role === "student") return context.attendanceSummary || "No attendance history is linked to your student record yet.";
-    if (role === "teacher") return "Open Attendance Register, choose a course and batch, then mark the enrolled learners shown there.";
-    if (role === "admin") return "Open Batches & Attendance to review daily attendance records and totals.";
-    return "Attendance is managed by faculty and is available to students after they are enrolled.";
+  if (/\b(attendance|present|absent|late|excused)\b/.test(question)) {
+    if (scopedRole === "student") return context.attendanceSummary || "No attendance history is linked to your student record yet.";
+    if (scopedRole === "teacher") return "Open Attendance Register, select one of your assigned batches and a date, then mark the students shown. No batch is linked here if your schedule list is empty.";
+    if (scopedRole === "admin") return "Open Batches & Attendance to review academy attendance records and daily totals.";
+    return "Attendance is managed by faculty and is not public. Enrolled students can view the records linked to their account.";
   }
-  if (role === "student" && /email|student id|my profile|phone|guardian/.test(question)) {
-    const student = context.student || {};
-    return `Name: ${student.name || "not available"}; email: ${student.email || "not available"}; student ID: ${student.id || "not available"}; course: ${student.course || "not available"}; batch: ${student.batch || "not available"}.`;
+  if (/\b(notice|notices|announcement|assignment|assignments|task|tasks|due date|class update)\b/.test(question)) {
+    if (scopedRole === "student") return updates.length
+      ? `Updates linked to your portal: ${updates.slice(0, 5).join("; ")}. Open Assignments & Notices for full details.`
+      : "No active notices or assignments are linked to your student view.";
+    if (scopedRole === "teacher") return updates.length
+      ? `Updates available for your teaching view: ${updates.slice(0, 5).join("; ")}. Open Assignments & Notices to review them.`
+      : "No active notices or assignments are linked to your teaching view yet. Open Assignments & Notices to post a class update.";
+    if (scopedRole === "admin") return "Open Courses & Notices to review academy announcements and manage notices.";
+    return "Class notices and assignments are not public. Sign in to view updates available to your account.";
   }
-  if (/notice|assignment|task|due date/.test(question)) {
-    if (role === "student") return context.activeUpdates?.length
-      ? `Updates linked to your portal: ${context.activeUpdates.slice(0, 4).join("; ")}. Open Assignments & Notices for details.`
-      : "No current notices or assignments are linked to your student view.";
-    if (role === "teacher") return "Open Assignments & Notices to create or review class updates for your assigned work.";
-    if (role === "admin") return "Open Courses & Notices to publish or remove academy announcements.";
-    return "Class notices are not public. Sign in to view updates linked to your course or batch.";
+  if (/\b(my profile|my details|my name|my email|student id|phone|guardian|qualification|designation)\b/.test(question)) {
+    if (scopedRole === "student") {
+      const student = context.student || {};
+      return `Name: ${student.name || "not available"}; email: ${student.email || "not available"}; student ID: ${student.id || "not available"}; phone: ${student.phone || "not available"}; guardian: ${student.guardian || "not available"}; course: ${student.course || "not assigned"}; batch: ${student.batch || "not assigned"}.`;
+    }
+    if (scopedRole === "teacher") {
+      const teacher = context.teacher || {};
+      return `Name: ${teacher.name || "not available"}; email: ${teacher.email || "not available"}; phone: ${teacher.phone || "not available"}; designation: ${teacher.designation || "not available"}.`;
+    }
+    return scopedRole === "public"
+      ? "Personal profile details are not available on the public website."
+      : "Your personal profile details are not included in this view. Open your profile card to review them.";
   }
-  if (role === "admin") return `The current admin view lists ${Number(context.students) || 0} students, ${Number(context.teachers) || 0} teachers, and ${Number(context.admissions) || 0} admission requests.`;
-  if (role === "teacher") return `Your view has ${Number(context.studentCount) || 0} linked students and ${sessions.length} schedule entries. Ask about your batches, attendance, or class updates.`;
-  if (role === "student") return `Your linked course(s): ${courses.length ? courses.map((course) => course.name).join(", ") : "none"}. Fee status: ${context.feeStatus || "not available"}.`;
-  return "I can answer using the public course and session details currently listed on this website. If a detail is not listed, I will say so.";
+  if (scopedRole === "admin") return `Current admin summary: ${Number(context.students) || 0} students, ${Number(context.teachers) || 0} teachers, and ${Number(context.admissions) || 0} admission requests. Ask about courses, sessions, admissions, attendance, or notices for more detail.`;
+  if (scopedRole === "teacher") return `Your teaching view has ${Number(context.studentCount) || 0} linked students and ${sessions.length} assigned schedule entries. Ask about your assigned courses, batches, attendance, or class updates.`;
+  if (scopedRole === "student") return `Courses linked to your record: ${courses.length ? courses.map((course) => course.name).join(", ") : "none"}. Fee status: ${context.feeStatus || "not available"}. Ask about your attendance, schedule, or linked updates.`;
+  return "I can answer questions using the public course, session, and admission information listed on this website. That detail is not available in the public records if it is not listed there.";
 }
 
 export default function RoleAssistant({ role = "public", context = {}, className = "", triggerLabel = "Have a question? Ask here" }) {

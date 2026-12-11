@@ -5,10 +5,8 @@ import PersonAvatar from "../components/PersonAvatar";
 import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
 import RoleAssistant from "../components/RoleAssistant";
 import MiniBarChart from "../components/MiniBarChart";
-import { DEFAULT_ACADEMY_COURSES, getCourseFee, loadAdminData, saveAdminData, subscribeAdminData, updateOwnProfilePhoto } from "../lib/admissionsStore";
+import { getCourseFee, loadAdminData, saveAdminData, subscribeAdminData, updateOwnTeacherProfile } from "../lib/admissionsStore";
 import { compressProfileImage } from "../lib/media";
-
-const FALLBACK_COURSES = DEFAULT_ACADEMY_COURSES;
 
 const TABS = [
   { id: "overview", label: "Overview", icon: "overview" },
@@ -149,6 +147,7 @@ export default function TeacherDashboard({
   const [photoError, setPhotoError] = useState("");
   const [photoMessage, setPhotoMessage] = useState("");
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [teacherProfileForm, setTeacherProfileForm] = useState({ name: "", phone: "", gender: "", photoDataUrl: "", avatarStyle: "", qualification: "", role: "" });
   const [refreshNotice, setRefreshNotice] = useState("");
 
@@ -175,7 +174,7 @@ export default function TeacherDashboard({
   const today = toLocalDateISO();
   const todayLabel = formatDate(today);
   const query = normalize(globalSearch);
-  const courses = adminData.courses.length ? adminData.courses : FALLBACK_COURSES;
+  const courses = adminData.courses;
   const batches = adminData.batches;
   const students = adminData.students;
   const teachers = adminData.teachers;
@@ -186,13 +185,10 @@ export default function TeacherDashboard({
   const studentEvaluations = adminData.studentEvaluations;
 
   const userMetadata = user?.user_metadata || {};
-  const teacherName = profile?.full_name?.trim() || userMetadata.full_name?.trim() || userMetadata.name?.trim() || user?.email?.split("@")[0] || "Faculty Member";
+  const teacherName = profile?.full_name?.trim() || userMetadata.full_name?.trim() || userMetadata.name?.trim() || user?.email?.split("@")[0] || "Teacher";
   const teacherEmail = user?.email || profile?.email || "Email not provided";
-  const teacherRecord = teachers.find((teacher) => {
-    const sameEmail = teacher.email && normalize(teacher.email) === normalize(teacherEmail);
-    const sameName = teacher.name && normalize(teacher.name) === normalize(teacherName);
-    return Boolean(sameEmail || sameName);
-  });
+  const teacherRecord = teachers.find((teacher) => user?.id && String(teacher.userId || "") === String(user.id))
+    || teachers.find((teacher) => user?.email && normalize(teacher.email) === normalize(user.email));
   const designation = teacherRecord?.role || profile?.designation || userMetadata.designation || "Faculty";
   const assignedCourses = teacherRecord?.courses?.length
     ? teacherRecord.courses
@@ -201,8 +197,9 @@ export default function TeacherDashboard({
       : [];
   const assignedBatchIds = String(teacherRecord?.batch || "").split(",").map((part) => part.trim()).filter(Boolean);
   const hasFacultyAssignment = Boolean(teacherRecord && (assignedCourses.length || assignedBatchIds.length));
-  const assignedBatches = batches.filter((batch) => assignedBatchIds.includes(batch.id) || assignedCourses.includes(batch.course));
-  const scheduleBatches = hasFacultyAssignment && assignedBatches.length ? assignedBatches : batches;
+  const assignedCourseNames = new Set(assignedCourses.map(normalize));
+  const assignedBatches = batches.filter((batch) => assignedBatchIds.includes(batch.id) || assignedCourseNames.has(normalize(batch.course)));
+  const scheduleBatches = assignedBatches;
 
   const matchesStudentBatch = (student, batch) => {
     if (!batch) return false;
@@ -214,8 +211,12 @@ export default function TeacherDashboard({
   };
 
   const facultyStudents = hasFacultyAssignment
-    ? students.filter((student) => assignedCourses.includes(student.course) || assignedBatchIds.includes(student.batchId || student.batch))
-    : students;
+    ? students.filter((student) => assignedCourseNames.has(normalize(student.course)) || assignedBatchIds.includes(student.batchId || student.batch))
+    : [];
+  const assignedCourseOptions = [...new Set([
+    ...assignedCourses,
+    ...assignedBatches.map((batch) => batch.course),
+  ].filter(Boolean))];
 
   const allUpdates = [
     ...notices.map((notice) => ({
@@ -245,8 +246,15 @@ export default function TeacherDashboard({
     const matchesQuery = !query || normalize(`${item.title} ${item.description} ${item.type} ${item.targetName} ${item.author}`).includes(query);
     return isVisible && matchesQuery;
   });
+  const assistantUpdates = allUpdates.filter((item) => {
+    if (item.source === "notice") return true;
+    if (item.authorId === user?.id || item.targetType === "academy") return true;
+    if (item.targetType === "batch") return assignedBatchIds.includes(String(item.targetId));
+    if (item.targetType === "course") return assignedCourseNames.has(normalize(item.targetId));
+    return false;
+  }).filter((item) => !item.archived).slice(0, 8).map((item) => item.title);
 
-  const visibleBatches = batches.filter((batch) => !query || normalize(`${batch.id} ${batch.course} ${batch.room} ${batch.sessionName} ${batch.days} ${batch.time}`).includes(query));
+  const visibleBatches = assignedBatches.filter((batch) => !query || normalize(`${batch.id} ${batch.course} ${batch.room} ${batch.sessionName} ${batch.days} ${batch.time}`).includes(query));
   const visibleRoster = facultyStudents.filter((student) => {
     const searchable = `${student.id} ${student.name} ${student.father} ${student.phone} ${student.course} ${student.batch} ${student.qualification}`;
     return (!query || normalize(searchable).includes(query)) &&
@@ -255,8 +263,8 @@ export default function TeacherDashboard({
   });
 
   const activeAttendanceBatches = attendanceCourse === "All"
-    ? batches
-    : batches.filter((batch) => batch.course === attendanceCourse);
+    ? assignedBatches
+    : assignedBatches.filter((batch) => normalize(batch.course) === normalize(attendanceCourse));
   const selectedAttendanceBatch = activeAttendanceBatches.find((batch) => batch.id === attendanceBatchId) || activeAttendanceBatches[0] || null;
   const selectedAttendanceKey = selectedAttendanceBatch ? attendanceKey(attendanceDate, selectedAttendanceBatch.id) : "";
   const selectedAttendanceRecords = selectedAttendanceKey ? attendanceRecords[selectedAttendanceKey] || {} : {};
@@ -301,19 +309,19 @@ export default function TeacherDashboard({
   }
 
   function openTeacherProfile() {
-    if (!teacherRecord) {
-      setPhotoError("Ask the academy administrator to link your faculty profile before editing it.");
+    if (!user?.id) {
+      setPhotoError("Your signed-in teacher account could not be verified. Sign in again and retry.");
       setPhotoMessage("");
       return;
     }
     setTeacherProfileForm({
-      name: teacherRecord.name || teacherName,
-      phone: teacherRecord.phone || "",
-      gender: teacherRecord.gender || "",
-      photoDataUrl: teacherRecord.photoDataUrl || "",
-      avatarStyle: teacherRecord.avatarStyle || "",
-      qualification: teacherRecord.qualification || "",
-      role: teacherRecord.role || designation,
+      name: teacherRecord?.name || teacherName,
+      phone: teacherRecord?.phone || "",
+      gender: teacherRecord?.gender || "",
+      photoDataUrl: teacherRecord?.photoDataUrl || "",
+      avatarStyle: teacherRecord?.avatarStyle || "",
+      qualification: teacherRecord?.qualification || "",
+      role: teacherRecord?.role || designation,
     });
     setPhotoError("");
     setPhotoMessage("");
@@ -322,11 +330,6 @@ export default function TeacherDashboard({
 
   async function changeTeacherGalleryPhoto(file) {
     if (!file) return;
-    if (!teacherRecord) {
-      setPhotoError("Ask the academy administrator to link your faculty profile before adding a photo.");
-      setPhotoMessage("");
-      return;
-    }
     setPhotoError("");
     setPhotoMessage("");
     try {
@@ -338,31 +341,64 @@ export default function TeacherDashboard({
     }
   }
 
-  async function saveTeacherPhoto(photoDataUrl, avatarStyle) {
-    if (!teacherRecord || !user?.id) {
-      setPhotoError("A linked faculty account is required to save a profile photo.");
-      return;
+  async function persistTeacherProfile(values, closeOnSuccess = false) {
+    if (!user?.id) {
+      setPhotoError("Your signed-in teacher account could not be verified. Sign in again and retry.");
+      return false;
     }
     setPhotoError("");
-    const result = await updateOwnProfilePhoto({
-      role: "teacher",
+    setPhotoMessage("Saving your changes on this device and syncing securely…");
+    setIsSavingProfile(true);
+    try {
+      const result = await updateOwnTeacherProfile({
       userId: user.id,
-      email: user.email || profile?.email || teacherRecord.email,
-      name: teacherRecord.name || teacherName,
+        email: user.email || profile?.email || teacherRecord?.email,
+        name: values.name,
+        phone: values.phone,
+        gender: values.gender,
+        qualification: values.qualification,
+        designation: values.role,
+        photoDataUrl: values.photoDataUrl,
+        avatarStyle: values.avatarStyle,
+      });
+      if (result.error || result.validationErrors?.length) {
+        setPhotoError(result.error || result.validationErrors.join(" "));
+        setPhotoMessage("");
+        return false;
+      }
+      if (result.data) setAdminData(result.data);
+
+      const sync = result.syncPromise ? await result.syncPromise : { configured: false, synced: false };
+      if (sync.synced) {
+        setPhotoMessage("Your profile and photo were saved and synchronized.");
+        if (closeOnSuccess) setProfileModalOpen(false);
+      } else if (sync.configured) {
+        setPhotoMessage("Your changes are visible and saved on this device. Secure account sync did not complete; check the teacher-profile migration and connection, then retry.");
+      } else if (result.persisted) {
+        setPhotoMessage("Your profile and photo were saved on this device. Supabase is not configured in this environment.");
+        if (closeOnSuccess) setProfileModalOpen(false);
+      } else {
+        setPhotoMessage("Your changes are visible for this session, but browser storage is unavailable.");
+        if (closeOnSuccess) setProfileModalOpen(false);
+      }
+      return true;
+    } catch {
+      setPhotoError("Your profile could not be synchronized. Your local changes are still visible; check your connection and retry.");
+      return false;
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }
+
+  async function saveTeacherPhoto(photoDataUrl, avatarStyle) {
+    const values = {
+      ...teacherProfileForm,
+      name: teacherProfileForm.name || teacherRecord?.name || teacherName,
+      phone: teacherProfileForm.phone || teacherRecord?.phone || "",
       photoDataUrl,
       avatarStyle,
-    });
-    if (result.error) {
-      setPhotoError(result.error);
-      setPhotoMessage("");
-      return;
-    }
-    if (result.data) setAdminData(result.data);
-    setPhotoMessage(result.synced
-      ? "Profile photo updated and synchronized."
-      : result.persisted
-        ? "Profile photo updated on this device. Remote sync is unavailable until the profile-photo migration is applied."
-        : "Profile photo updated for this session; browser storage is unavailable.");
+    };
+    await persistTeacherProfile(values);
   }
 
   async function chooseTeacherAvatar(avatarStyle) {
@@ -370,27 +406,10 @@ export default function TeacherDashboard({
     await saveTeacherPhoto("", avatarStyle);
   }
 
-  function saveTeacherProfile(event) {
+  async function saveTeacherProfile(event) {
     event.preventDefault();
-    if (!teacherRecord || !teacherProfileForm.name.trim() || !teacherProfileForm.phone.trim()) {
-      setPhotoError("Enter your name and contact number before saving.");
-      return;
-    }
-    const nextTeachers = teachers.map((teacher) => teacher.id === teacherRecord.id ? {
-      ...teacher,
-      name: teacherProfileForm.name.trim(),
-      phone: teacherProfileForm.phone.trim(),
-      gender: teacherProfileForm.gender,
-      photoDataUrl: teacherProfileForm.photoDataUrl,
-      avatarStyle: teacherProfileForm.avatarStyle,
-      qualification: teacherProfileForm.qualification.trim(),
-      role: teacherProfileForm.role.trim() || "Instructor",
-    } : teacher);
-    const result = saveAdminData({ teachers: nextTeachers });
-    setAdminData(loadAdminData());
-    setPhotoMessage(result.persisted ? "Faculty profile saved." : "Profile saved for this session; browser storage is unavailable.");
-    setPhotoError("");
-    setProfileModalOpen(false);
+    if (isSavingProfile) return;
+    await persistTeacherProfile(teacherProfileForm, true);
   }
 
   function setSyllabusPercent(batchId, value) {
@@ -579,7 +598,7 @@ export default function TeacherDashboard({
             <p className="mt-2 break-words text-sm text-slate-500">{designation} · {teacherEmail}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => takeAttendance(scheduleBatches[0])} className={standardButton}>Take Attendance</button>
+            <button type="button" onClick={() => takeAttendance(scheduleBatches[0])} disabled={!scheduleBatches.length} className={`${standardButton} disabled:cursor-not-allowed disabled:opacity-50`}>Take Attendance</button>
             <button type="button" onClick={openClassNotice} className={secondaryButton}>+ Post Class Notice</button>
             <button type="button" onClick={refreshSharedData} className={secondaryButton}>Refresh Records</button>
             <button type="button" onClick={printFacultyReport} className={secondaryButton}>Print Faculty Report</button>
@@ -598,7 +617,7 @@ export default function TeacherDashboard({
           <section key="overview" className="teacher-enter space-y-6">
             <div className="no-print grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard label="Assigned Courses" value={assignedCourses.length} caption={assignedCourses.length ? assignedCourses.join(", ") : "No course assignment linked yet"} mark="courses" tone="navy" />
-              <MetricCard label="Active Batches" value={assignedBatches.length} caption={assignedBatches.length ? "Faculty roster assignments" : `${batches.length} academy batches available to filter`} mark="calendar" tone="gold" />
+              <MetricCard label="Active Batches" value={assignedBatches.length} caption={assignedBatches.length ? "Faculty roster assignments" : "No batches assigned to this account"} mark="calendar" tone="gold" />
               <MetricCard label="Enrolled Students" value={facultyStudents.length} caption="Approved or explicitly enrolled records" mark="students" tone="cyan" />
               <MetricCard label="Today's Attendance Rate" value={`${todayAttendanceRate}%`} caption={`${todayPresentCount} present · ${todayMarkedCount} marked`} mark="attendance" tone="slate" />
             </div>
@@ -623,7 +642,7 @@ export default function TeacherDashboard({
                       </article>
                     ))}
                   </div>
-                ) : <EmptyState title="No matching batches" message="Clear the global search or ask the academy administrator to add a batch." />}
+              ) : <EmptyState title={assignedBatches.length ? "No batches match your search" : "No batches assigned yet"} message={assignedBatches.length ? "Clear the global search to see your assigned batches." : "Your assigned batches will appear here when they are linked to your faculty account."} />}
               </section>
 
               <section className="no-print rounded-[24px] border border-[#F5B91B]/35 bg-white p-5 shadow-sm sm:p-6">
@@ -638,7 +657,7 @@ export default function TeacherDashboard({
             <section className="no-print rounded-[24px] bg-[#082B59] p-5 text-white shadow-lg sm:p-6">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div><p className="text-[10px] font-black uppercase tracking-[.2em] text-cyan-200">Faculty profile</p><h2 className="mt-1 text-xl font-black">{teacherRecord?.name || teacherName}</h2><p className="mt-1 break-words text-sm text-blue-100">{designation} · {teacherEmail}</p></div>
-                <div className="rounded-2xl border border-[#F5B91B]/35 bg-white/5 px-4 py-3 text-sm"><span className="block text-xs text-blue-200">Assigned courses</span><strong className="mt-1 block text-[#F5B91B]">{assignedCourses.length ? assignedCourses.join(" · ") : "Pending roster match"}</strong></div>
+                <div className="rounded-2xl border border-[#F5B91B]/35 bg-white/5 px-4 py-3 text-sm"><span className="block text-xs text-blue-200">Assigned courses</span><strong className="mt-1 block text-[#F5B91B]">{assignedCourses.length ? assignedCourses.join(" · ") : "No course assignment"}</strong></div>
               </div>
             </section>
           </section>
@@ -668,7 +687,7 @@ export default function TeacherDashboard({
           <section key="attendance" className="no-print teacher-enter">
             <PanelHeading eyebrow="Daily class register" title="Attendance Register" description="Attendance is stored by class date and batch and syncs across tabs." />
             <div className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto] xl:items-end">
-              <label className="block text-xs font-bold text-slate-600">Course<select value={attendanceCourse} onChange={(event) => { setAttendanceCourse(event.target.value); setAttendanceBatchId(""); }} className={`${INPUT_CLASS} mt-1.5`}><option value="All">All courses</option>{courses.map((course) => <option key={course.id} value={course.name}>{course.name}</option>)}</select></label>
+              <label className="block text-xs font-bold text-slate-600">Course<select value={attendanceCourse} onChange={(event) => { setAttendanceCourse(event.target.value); setAttendanceBatchId(""); }} className={`${INPUT_CLASS} mt-1.5`}><option value="All">All assigned courses</option>{assignedCourseOptions.map((course) => <option key={course} value={course}>{course}</option>)}</select></label>
               <label className="block text-xs font-bold text-slate-600">Batch<select value={selectedAttendanceBatch?.id || ""} onChange={(event) => setAttendanceBatchId(event.target.value)} className={`${INPUT_CLASS} mt-1.5`}><option value="">Select a batch</option>{activeAttendanceBatches.map((batch) => <option key={batch.id} value={batch.id}>{batch.id} · {batch.course}</option>)}</select></label>
               <label className="block text-xs font-bold text-slate-600">Attendance date<input type="date" value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} className={`${INPUT_CLASS} mt-1.5`} /></label>
               <div className="flex gap-2"><button type="button" onClick={markAllPresent} disabled={!attendanceStudents.length} className={`${standardButton} flex-1 disabled:cursor-not-allowed disabled:opacity-50`}>Mark All Present</button><button type="button" onClick={resetAttendance} disabled={!selectedAttendanceKey} className={`${secondaryButton} flex-1 disabled:cursor-not-allowed disabled:opacity-50`}>Reset</button></div>
@@ -717,7 +736,7 @@ export default function TeacherDashboard({
         )}
 
         <PortalDashboardFooter portalLabel="Faculty Control Center" />
-        <RoleAssistant role="teacher" className="!z-40" context={{ courses: (hasFacultyAssignment ? assignedCourses : []).map((name) => ({ name, fee: getCourseFee(name, courses) })), sessions: (hasFacultyAssignment ? assignedBatches : []).map((batch) => ({ id: batch.id, name: batch.sessionName || batch.id, days: batch.days, time: batch.time })), studentCount: hasFacultyAssignment ? facultyStudents.length : 0 }} />
+        <RoleAssistant role="teacher" className="!z-40" context={{ teacher: { name: teacherName, email: teacherEmail, phone: teacherRecord?.phone || "", designation }, courses: assignedCourseOptions.map((name) => ({ name, fee: getCourseFee(name, courses) })), sessions: assignedBatches.map((batch) => ({ id: batch.id, name: batch.sessionName || batch.id, course: batch.course, days: batch.days, time: batch.time })), studentCount: facultyStudents.length, activeUpdates: assistantUpdates }} />
 
         <section aria-hidden="true" className="teacher-print-area pointer-events-none absolute left-[-10000px] top-0 w-full bg-white p-6 text-slate-900">
           <header className="border-b-2 border-[#F5B91B] pb-4"><h1 className="text-2xl font-black">Oxford Computer Center & Oxford Academy Nushki</h1><p className="mt-1">Faculty Summary · {todayLabel}</p><p className="mt-1">رب زدني علماً · Learn • Grow • Excel</p></header>
@@ -731,6 +750,8 @@ export default function TeacherDashboard({
 
       {profileModalOpen && <Modal title="Edit Faculty Profile" onClose={() => setProfileModalOpen(false)}>
         <form onSubmit={saveTeacherProfile} className="space-y-4">
+          {photoMessage && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{photoMessage}</p>}
+          {photoError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">{photoError}</p>}
           <label className="block text-xs font-bold text-slate-600">Full name<input required value={teacherProfileForm.name} onChange={(event) => setTeacherProfileForm((current) => ({ ...current, name: event.target.value }))} className={`${INPUT_CLASS} mt-1.5`} /></label>
           <label className="block text-xs font-bold text-slate-600">Phone / contact<input required type="tel" value={teacherProfileForm.phone} onChange={(event) => setTeacherProfileForm((current) => ({ ...current, phone: event.target.value }))} className={`${INPUT_CLASS} mt-1.5`} /></label>
           <label className="block text-xs font-bold text-slate-600">Email<input type="email" readOnly value={teacherEmail} className={`${INPUT_CLASS} mt-1.5 bg-slate-100`} /></label>
@@ -740,7 +761,7 @@ export default function TeacherDashboard({
           </div>
           <label className="block text-xs font-bold text-slate-600">Qualification / notes<input value={teacherProfileForm.qualification} onChange={(event) => setTeacherProfileForm((current) => ({ ...current, qualification: event.target.value }))} className={`${INPUT_CLASS} mt-1.5`} /></label>
           <div><p className="mb-1.5 text-xs font-bold text-slate-600">Profile picture</p><ProfilePhotoPicker name={teacherProfileForm.name || teacherName} gender={teacherProfileForm.gender} avatarStyle={teacherProfileForm.avatarStyle} photo={teacherProfileForm.photoDataUrl} onAvatar={(avatarStyle) => { void chooseTeacherAvatar(avatarStyle); }} onGallery={changeTeacherGalleryPhoto} error={photoError} /></div>
-          <div className="flex justify-end gap-2"><button type="button" onClick={() => setProfileModalOpen(false)} className={secondaryButton}>Cancel</button><button type="submit" className={standardButton}>Save Profile</button></div>
+          <div className="flex justify-end gap-2"><button type="button" onClick={() => setProfileModalOpen(false)} disabled={isSavingProfile} className={secondaryButton}>Cancel</button><button type="submit" disabled={isSavingProfile} className={`${standardButton} disabled:cursor-wait disabled:opacity-60`}>{isSavingProfile ? "Saving…" : "Save Profile"}</button></div>
         </form>
       </Modal>}
 

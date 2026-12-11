@@ -40,12 +40,8 @@ function toLocalDateISO(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-const initialBatches = [];
-const initialTeachers = [];
-
+// These are the academy's editable reference courses, not student or faculty samples.
 const initialCourses = DEFAULT_ACADEMY_COURSES.map((course) => ({ ...course }));
-
-const initialNotices = [];
 
 const tabs = [
   { id: "overview", label: "Overview", icon: "overview" },
@@ -82,6 +78,10 @@ function recordList(value) {
   return Array.isArray(value) ? value.filter((record) => record && typeof record === "object" && !Array.isArray(record)) : [];
 }
 
+function hasText(value) {
+  return typeof value === "string" ? value.trim().length > 0 : value !== undefined && value !== null && String(value).trim().length > 0;
+}
+
 // The shared store validates collection shapes, while older local/remote records
 // can still omit individual fields. Normalize the dashboard's render contract at
 // its boundary so legacy records cannot crash the admin view.
@@ -98,12 +98,12 @@ function normalizeDashboardData(value) {
     return { ...session, time: formatSessionTime(session) };
   });
   const sessionById = new Map(sessions.map((session) => [session.id, session]));
-  const batches = recordList(source.batches).map((batch, index) => {
+  const batches = recordList(source.batches).filter((batch) => hasText(batch.id) && hasText(batch.course)).map((batch, index) => {
     const session = sessionById.get(batch.sessionId) || sessions[index % sessions.length];
     return {
       ...batch,
-      id: textValue(batch.id, "BATCH"),
-      course: textValue(batch.course, "Course pending"),
+      id: textValue(batch.id),
+      course: textValue(batch.course),
       room: ACADEMY_LAB_NAME,
       sessionId: session.id,
       sessionName: session.name,
@@ -121,10 +121,10 @@ function normalizeDashboardData(value) {
     const matchedBatch = batches.find((batch) => batch.id === String(value || ""));
     return matchedBatch ? sessionById.get(matchedBatch.sessionId) : sessions[index % sessions.length];
   };
-  const courses = recordList(source.courses).map((course) => ({
+  const courses = recordList(source.courses).filter((course) => hasText(course.id) && hasText(course.name)).map((course) => ({
     ...course,
-    id: textValue(course.id, "COURSE"),
-    name: textValue(course.name === "MS Office & Digital Productivity" ? "MS Office" : course.name, "Course"),
+    id: textValue(course.id),
+    name: textValue(course.name === "MS Office & Digital Productivity" ? "MS Office" : course.name),
     duration: textValue(course.duration),
     fee: Number.isFinite(Number(course.fee)) && Number(course.fee) >= 0 ? Number(course.fee) : COURSE_FEE,
     seats: Number.isFinite(Number(course.seats)) && Number(course.seats) >= 0 ? Math.floor(Number(course.seats)) : 20,
@@ -143,18 +143,18 @@ function normalizeDashboardData(value) {
       courses.push({ ...defaultCourse, id });
     }
   }
-  const students = recordList(source.students).map((student, index) => {
+  const students = recordList(source.students).filter((student) => hasText(student.id || student.studentId) && hasText(student.name) && hasText(student.course)).map((student, index) => {
     const actualBatch = student.batchId || student.batch;
     const batch = batches.find((item) => item.id === String(actualBatch || ""));
     const session = getSession(student.sessionId || batch?.sessionId || student.preferredBatch || actualBatch, index);
     return {
       ...student,
-      id: textValue(student.id || student.studentId, "OXF-PENDING"),
-      name: textValue(student.name, "Unnamed student"),
+      id: textValue(student.id || student.studentId),
+      name: textValue(student.name),
       father: textValue(student.father || student.guardianName),
       phone: textValue(student.phone),
-      course: textValue(student.course, "Course pending"),
-      batch: textValue(student.batch, "Batch pending"),
+      course: textValue(student.course),
+      batch: textValue(student.batch || student.batchId || batch?.id || session.name),
       sessionId: session.id,
       preferredBatch: session.name,
       qualification: textValue(student.qualification),
@@ -169,15 +169,15 @@ function normalizeDashboardData(value) {
       })),
     };
   });
-  const admissions = recordList(source.admissions).map((applicant, index) => {
+  const admissions = recordList(source.admissions).filter((applicant) => hasText(applicant.id) && hasText(applicant.name) && hasText(applicant.course)).map((applicant, index) => {
     const session = getSession(applicant.sessionId || applicant.preferredSession || applicant.batch || applicant.preferredBatch, index);
     return {
       ...applicant,
-      id: textValue(applicant.id, "ADM-PENDING"),
-      name: textValue(applicant.name, "Unnamed applicant"),
+      id: textValue(applicant.id),
+      name: textValue(applicant.name),
       father: textValue(applicant.father || applicant.guardianName),
       phone: textValue(applicant.phone),
-      course: textValue(applicant.course, "Course pending"),
+      course: textValue(applicant.course),
       fee: getCourseFee(applicant.course, courses, Number(applicant.fee) || COURSE_FEE),
       batch: session.name,
       sessionId: session.id,
@@ -186,10 +186,10 @@ function normalizeDashboardData(value) {
       status: textValue(applicant.status, "New"),
     };
   });
-  const teachers = recordList(source.teachers).map((teacher) => ({
+  const teachers = recordList(source.teachers).filter((teacher) => hasText(teacher.id) && hasText(teacher.name)).map((teacher) => ({
       ...teacher,
-      id: textValue(teacher.id, "TEACHER"),
-      name: textValue(teacher.name, "Faculty member"),
+      id: textValue(teacher.id),
+      name: textValue(teacher.name),
       phone: textValue(teacher.phone),
       role: textValue(teacher.role, "Instructor"),
       courses: Array.isArray(teacher.courses)
@@ -216,20 +216,20 @@ function normalizeDashboardData(value) {
     sessions,
     teachers,
     courses,
-    notices: recordList(source.notices).map((notice) => ({
+    notices: recordList(source.notices).filter((notice) => hasText(notice.id) && hasText(notice.title) && hasText(notice.message)).map((notice) => ({
       ...notice,
-      id: notice.id ?? `notice-${Date.now()}`,
-      title: textValue(notice.title, "Academy notice"),
+      id: textValue(notice.id),
+      title: textValue(notice.title),
       message: textValue(notice.message),
       date: textValue(notice.date),
     })),
-    profileEditRequests: recordList(source.profileEditRequests).map((request) => ({
+    profileEditRequests: recordList(source.profileEditRequests).filter((request) => hasText(request.id) && hasText(request.studentName)).map((request) => ({
       ...request,
-      id: textValue(request.id, "PROFILE-REQUEST"),
+      id: textValue(request.id),
       studentId: textValue(request.studentId),
       userId: textValue(request.userId),
       userEmail: textValue(request.userEmail),
-      studentName: textValue(request.studentName, "Student"),
+      studentName: textValue(request.studentName),
       currentFather: textValue(request.currentFather),
       currentPhone: textValue(request.currentPhone),
       requestedFather: textValue(request.requestedFather),
@@ -238,12 +238,12 @@ function normalizeDashboardData(value) {
       status: textValue(request.status, "New"),
       submittedAt: textValue(request.submittedAt),
     })),
-    profilePhotos: recordList(source.profilePhotos).map((record) => ({
+    profilePhotos: recordList(source.profilePhotos).filter((record) => hasText(record.id || record.userId)).map((record) => ({
       ...record,
       id: textValue(record.id || record.userId),
       userId: textValue(record.userId || record.id),
       email: textValue(record.email).toLowerCase(),
-      name: textValue(record.name, "Administrator"),
+      name: textValue(record.name),
       photoDataUrl: textValue(record.photoDataUrl),
       avatarStyle: ["Male", "Female"].includes(record.avatarStyle) ? record.avatarStyle : "",
     })),
@@ -427,20 +427,12 @@ export default function AdminDashboard({
   const [sharedData] = useState(() => normalizeDashboardData(loadAdminData()));
   const [students, setStudents] = useState(sharedData.students);
   const [admissions, setAdmissions] = useState(sharedData.admissions);
-  const [batches, setBatches] = useState(() =>
-    hasStoredAdminDataField("batches") ? sharedData.batches : initialBatches
-  );
+  const [batches, setBatches] = useState(sharedData.batches);
   const [sessions, setSessions] = useState(sharedData.sessions.length ? sharedData.sessions : DEFAULT_ACADEMY_SESSIONS);
-  const [teachers, setTeachers] = useState(() =>
-    hasStoredAdminDataField("teachers") ? sharedData.teachers : initialTeachers
-  );
-  const [courses, setCourses] = useState(() =>
-    hasStoredAdminDataField("courses") ? sharedData.courses : initialCourses
-  );
+  const [teachers, setTeachers] = useState(sharedData.teachers);
+  const [courses, setCourses] = useState(sharedData.courses);
   const [attendanceRecords, setAttendanceRecords] = useState(sharedData.attendanceRecords);
-  const [notices, setNotices] = useState(() =>
-    hasStoredAdminDataField("notices") ? sharedData.notices : initialNotices
-  );
+  const [notices, setNotices] = useState(sharedData.notices);
   const [profileEditRequests, setProfileEditRequests] = useState(sharedData.profileEditRequests);
   const [profilePhotos, setProfilePhotos] = useState(sharedData.profilePhotos);
 
