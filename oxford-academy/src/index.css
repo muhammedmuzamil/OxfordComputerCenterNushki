@@ -359,3 +359,134 @@ html.dark-theme body {
   html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .role-assistant-panel > div {
     background-color: #09182b !important;
   }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .profile-photo-picker {
+    border-color: #34465e !important;
+    background-color: #10243b !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .profile-photo-picker :is(.profile-photo-picker-trigger, .profile-photo-option:not([aria-pressed="true"])) {
+    border-color: #40536d !important;
+    background-color: #0b1b30 !important;
+    color: #e2e8f0 !important;
+  }
+
+  html.dark-theme :is(.oxford-site, .admin-dashboard, .teacher-dashboard, .student-dashboard) .profile-photo-picker :is(.profile-photo-picker-trigger, .profile-photo-option:not([aria-pressed="true"])):hover {
+    border-color: #16b8e8 !important;
+    background-color: #123650 !important;
+  }
+
+  html.dark-theme .oxford-site .admission-helper-banner {
+    border-color: #15516a !important;
+    background-color: #102d42 !important;
+    color: #e2e8f0 !important;
+  }
+
+/* Theme controls keep a high-contrast icon badge in every header state. */
+.theme-toggle-button.theme-toggle-light-header {
+  border-color: #cbd5e1;
+  background-color: rgb(255 255 255 / 94%);
+  color: #082b59;
+}
+
+.theme-toggle-button.theme-toggle-dark-header {
+  border-color: rgb(255 255 255 / 34%);
+  background-color: rgb(8 43 89 / 92%);
+  color: #fff;
+}
+
+.theme-toggle-icon-badge {
+  background-color: #f5b91b;
+  color: #082b59;
+  box-shadow: inset 0 0 0 1px rgb(8 43 89 / 18%);
+}
+
+html.dark-theme .theme-toggle-button.theme-toggle-light-header {
+  border-color: #3d516d !important;
+  background-color: #10243b !important;
+  color: #f8fafc !important;
+}
+
+html.dark-theme .theme-toggle-icon-badge {
+  background-color: #38bdf8;
+  color: #051c3b;
+  box-shadow: inset 0 0 0 1px rgb(5 28 59 / 32%);
+}
+
+/* Shared assistant palette changes with the site theme, with a blank robot torso. */
+.role-assistant {
+  --assistant-primary: #082b59;
+  --assistant-panel-surface: #ffffff;
+  --assistant-panel-ink: #0f172a;
+  --assistant-line: #dbe3ed;
+  --assistant-accent: #f5b91b;
+  --assistant-accent-ink: #082b59;
+  --assistant-robot-shell: #f8fafc;
+  --assistant-robot-face: #e8f7ff;
+  --assistant-robot-body: #dceeff;
+  --assistant-robot-accent: #16b8e8;
+  --assistant-robot-blush: #f5b91b;
+  --assistant-robot-stroke: #082b59;
+}
+
+html.dark-theme .role-assistant {
+  --assistant-primary: #10243b;
+  --assistant-panel-surface: #0b1b30;
+  --assistant-panel-ink: #e2e8f0;
+  --assistant-line: #33465f;
+  --assistant-accent: #38bdf8;
+  --assistant-accent-ink: #051c3b;
+  --assistant-robot-shell: #dff7ff;
+  --assistant-robot-face: #f8fdff;
+  --assistant-robot-body: #bfeeff;
+  --assistant-robot-accent: #38bdf8;
+  --assistant-robot-blush: #f5b91b;
+  --assistant-robot-stroke: #082b59;
+}
+
+.assistant-robot {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgb(8 43 89 / 22%));
+}
+
+.assistant-mascot-frame {
+  border: 1px solid color-mix(in srgb, var(--assistant-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--assistant-accent) 16%, var(--assistant-primary));
+}
+
+.assistant-trigger,
+.assistant-minimized-trigger {
+  border-color: color-mix(in srgb, var(--assistant-accent) 54%, white);
+  background: var(--assistant-primary);
+  color: #fff;
+}
+
+.assistant-minimize-button {
+  border-color: color-mix(in srgb, var(--assistant-accent) 48%, white);
+  background: var(--assistant-accent);
+  color: var(--assistant-accent-ink);
+}
+
+.assistant-panel-header {
+  background: var(--assistant-primary);
+}
+
+.role-assistant-panel {
+  border-color: var(--assistant-line) !important;
+  background-color: var(--assistant-panel-surface) !important;
+  color: var(--assistant-panel-ink) !important;
+}
+
+.role-assistant-panel > header,
+.role-assistant-panel > form {
+  border-color: var(--assistant-line) !important;
+  background-color: var(--assistant-panel-surface) !important;
+  color: var(--assistant-panel-ink) !important;
+}
+
+.role-assistant-panel > div {
+  border-color: var(--assistant-line) !important;
+  background-color: color-mix(in srgb, var(--assistant-panel-surface) 88%, var(--assistant-primary)) !important;
+}

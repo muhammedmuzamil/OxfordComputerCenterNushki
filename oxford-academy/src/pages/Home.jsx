@@ -3,12 +3,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
 import developerPortrait from "../assets/dev image .jpg";
 import ReadinessCheck from "../components/ReadinessCheck";
-import PersonAvatar from "../components/PersonAvatar";
+import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
 import RoleAssistant from "../components/RoleAssistant";
 import ThemeToggle from "../components/ThemeToggle";
 import { compressProfileImage } from "../lib/media";
 import { sessionMatchesGender } from "../lib/sessionAudience";
-import { calculateReadiness } from "../lib/readiness";
+import { calculateReadiness, createReadinessQuestions } from "../lib/readiness";
+import { validateAdmissionDetails } from "../lib/admissionValidation";
 
 /* =========================================================
    OXFORD COMPUTER CENTER & OXFORD ACADEMY — NUSHKI
@@ -390,7 +391,7 @@ function useReveal() {
 
 /* ---------------- MODAL ---------------- */
 
-function Modal({ open, onClose, title, children, wide = false }) {
+function Modal({ open, onClose, title, children, wide = false, compact = false }) {
   useEffect(() => {
     if (!open) return;
 
@@ -425,17 +426,17 @@ function Modal({ open, onClose, title, children, wide = false }) {
         aria-modal="true"
         aria-label={title}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur">
-          <h3 className="text-xl font-extrabold text-[#082B59]">{title}</h3>
+        <div className={`sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 backdrop-blur ${compact ? "px-4 py-3.5 sm:px-5" : "px-6 py-5"}`}>
+          <h3 className={`font-extrabold text-[#082B59] ${compact ? "text-lg sm:text-xl" : "text-xl"}`}>{title}</h3>
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-full bg-slate-100 p-2 text-slate-600 transition hover:bg-slate-200"
+            className={`rounded-full bg-slate-100 p-2 text-slate-600 transition hover:bg-slate-200 ${compact ? "grid h-10 w-10 place-items-center" : ""}`}
           >
             <Icon name="close" />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className={compact ? "p-4 sm:p-5" : "p-6"}>{children}</div>
       </div>
     </div>
   );
@@ -456,9 +457,12 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
     batch: "",
     notes: "",
     photoDataUrl: "",
+    avatarStyle: "",
   });
   const [readinessAnswers, setReadinessAnswers] = useState({});
+  const [readinessQuestions, setReadinessQuestions] = useState(() => createReadinessQuestions(selectedCourse));
   const [photoError, setPhotoError] = useState("");
+  const [validationIssues, setValidationIssues] = useState([]);
   const [availableSessions, setAvailableSessions] = useState([]);
   const [loadedCourses, setLoadedCourses] = useState([]);
 
@@ -478,7 +482,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
   const selectedCatalogCourse = getCatalogCourse(form.course, adminCourses.length ? adminCourses : loadedCourses);
   const selectedCourseFee = Number(selectedCatalogCourse?.fee ?? STANDARD_COURSE_FEE);
   const filteredSessions = availableSessions.filter((session) => sessionMatchesGender(session, form.gender));
-  const readiness = calculateReadiness(readinessAnswers, form.course);
+  const readiness = calculateReadiness(readinessAnswers, form.course, readinessQuestions);
 
   useEffect(() => {
     let active = true;
@@ -512,14 +516,21 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
   const update = (e) => {
     const { name, value } = e.target;
     setForm((old) => ({ ...old, [name]: value }));
-    if (name === "course") setReadinessAnswers({});
+    if (name === "course") {
+      setReadinessAnswers({});
+      setReadinessQuestions(createReadinessQuestions(value, readinessQuestions));
+    }
+    setValidationIssues([]);
   };
 
   const updateGender = (event) => {
     const gender = event.target.value;
     const matchingSession = availableSessions.find((session) => sessionMatchesGender(session, gender));
     setForm((current) => ({ ...current, gender, batch: matchingSession?.id || "" }));
+    setValidationIssues([]);
   };
+
+  const chooseAvatar = (avatarStyle) => setForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }));
 
   const updatePhoto = async (event) => {
     const file = event.target.files?.[0];
@@ -528,7 +539,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
     setPhotoError("");
     try {
       const photoDataUrl = await compressProfileImage(file);
-      setForm((current) => ({ ...current, photoDataUrl }));
+      setForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
     } catch (error) {
       setPhotoError(error.message || "The selected photo could not be processed.");
     }
@@ -539,13 +550,24 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
     if (submitting) return;
     setSubmissionError("");
     setBackendNotice("");
+    const selectedSession = filteredSessions.find((session) => session.id === form.batch);
+    const issues = validateAdmissionDetails({
+      name: form.studentName,
+      father: form.guardianName,
+      phone: form.phone,
+      email: form.email,
+      dob: form.dob,
+      qualification: form.qualification,
+      course: form.course,
+      gender: form.gender,
+    }, selectedSession);
+    if (readiness.readinessPercent === null) issues.push("Answer all three course-readiness questions with at least 12 characters each.");
+    setValidationIssues(issues);
+    if (issues.length) return;
     setSubmitting(true);
     try {
       const { createAdmissionRequest } = await import("../lib/admissionsStore");
       const course = form.course.replace(/\s+Course$/i, "").trim();
-      const selectedSession = filteredSessions.find((session) => session.id === form.batch);
-      if (!form.gender || !selectedSession) throw new Error("Choose a gender and a matching session.");
-      if (readiness.readinessPercent === null) throw new Error("Complete the three readiness questions before submitting.");
       const result = createAdmissionRequest({
         name: form.studentName.trim(),
         father: form.guardianName.trim(),
@@ -555,6 +577,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         qualification: form.qualification.trim(),
         gender: form.gender,
         photoDataUrl: form.photoDataUrl,
+        avatarStyle: form.avatarStyle,
         course,
         courseTitle: form.course,
         fee: selectedCourseFee,
@@ -563,6 +586,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         preferredBatch: selectedSession?.name || form.batch,
         notes: form.notes.trim(),
         ...readiness,
+        readinessQuestions: readinessQuestions.map(({ id, prompt }) => ({ id, prompt })),
         readinessAnswers,
       });
       setSubmittedRequest(result.request);
@@ -614,11 +638,11 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
   }
 
   const fieldClass =
-    "mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-[#16B8E8] focus:bg-white focus:ring-2 focus:ring-[#16B8E8]/15";
+    "mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none transition focus:border-[#16B8E8] focus:bg-white focus:ring-2 focus:ring-[#16B8E8]/15";
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <form noValidate onSubmit={submit} className="space-y-2.5">
+      <div className="grid gap-2.5 sm:grid-cols-2">
         <label className="text-sm font-semibold text-slate-700">
           Student Name *
           <input
@@ -684,6 +708,7 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         <label className="text-sm font-semibold text-slate-700">
           Email Address (for portal matching)
           <input
+            required
             type="email"
             name="email"
             value={form.email}
@@ -703,16 +728,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         </label>
 
         <div className="text-sm font-semibold text-slate-700">
-          <span className="block">Student photo (optional)</span>
-          <div className="mt-2 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <PersonAvatar photo={form.photoDataUrl} gender={form.gender} name={form.studentName || "Student"} className="h-14 w-14" />
-            <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-[#082B59] transition hover:border-cyan-300">
-              Choose from gallery<input type="file" accept="image/*" onChange={updatePhoto} className="sr-only" />
-            </label>
-            {form.photoDataUrl && <button type="button" onClick={() => setForm((current) => ({ ...current, photoDataUrl: "" }))} className="min-h-11 rounded-xl px-3 text-xs font-bold text-rose-700 hover:bg-rose-50">Remove photo</button>}
-            <p className="w-full text-[11px] font-normal leading-5 text-slate-500">Images are resized and compressed in your browser. Maximum source size: 12 MB.</p>
-          </div>
-          {photoError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-700">{photoError}</p>}
+          <span className="mb-2 block">Profile photo (optional)</span>
+          <ProfilePhotoPicker name={form.studentName || "Student"} gender={form.gender} avatarStyle={form.avatarStyle} photo={form.photoDataUrl} onAvatar={chooseAvatar} onGallery={updatePhoto} error={photoError} />
         </div>
 
         <label className="text-sm font-semibold text-slate-700">
@@ -755,10 +772,12 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
         <ReadinessCheck
           course={form.course}
           answers={readinessAnswers}
+          questions={readinessQuestions}
           onChange={(question, value) => setReadinessAnswers((current) => ({ ...current, [question]: value }))}
+          onRegenerate={() => { setReadinessQuestions(createReadinessQuestions(form.course, readinessQuestions)); setReadinessAnswers({}); }}
         />
 
-      <div className="rounded-xl bg-[#eff7ff] p-4 text-xs leading-6 text-slate-600">
+      <div className="admission-helper-banner rounded-xl border border-cyan-200 bg-[#eff7ff] p-3 text-xs leading-5 text-slate-700">
         Please ensure that your information is correct. The academy will
         confirm admission and batch availability.
       </div>
@@ -778,6 +797,8 @@ function EnrollmentForm({ selectedCourse = "", adminCourses = [], onClose }) {
           className={fieldClass}
         />
       </label>
+
+      {validationIssues.length > 0 && <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-900" role="alert" aria-live="assertive"><p>Please complete or correct these details before applying:</p><ul className="mt-2 list-disc space-y-1 pl-5">{validationIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div>}
 
       {submissionError && (
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">
@@ -2266,9 +2287,10 @@ export default function Home() {
         onClose={() => setEnrollOpen(false)}
         title="Student Enrollment"
         wide
+        compact
       >
-        <div className="mb-6">
-          <p className="text-sm leading-7 text-slate-500">
+        <div className="mb-3">
+          <p className="text-sm leading-6 text-slate-500">
             Complete the following information to begin your admission
             application at Oxford Academy Nushki.
           </p>

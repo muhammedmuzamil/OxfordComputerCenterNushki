@@ -1,9 +1,9 @@
 import { useState } from "react";
 
-export default function PersonAvatar({ photo, gender, name = "Profile", className = "h-12 w-12" }) {
+export default function PersonAvatar({ photo, gender, avatarStyle, name = "Profile", className = "h-12 w-12" }) {
   const [failedPhoto, setFailedPhoto] = useState("");
   const failed = Boolean(photo) && failedPhoto === photo;
-  const normalizedGender = String(gender || "").trim().toLowerCase();
+  const normalizedGender = String(avatarStyle || gender || "").trim().toLowerCase();
   const isFemale = normalizedGender === "female" || normalizedGender === "females";
 
   return (

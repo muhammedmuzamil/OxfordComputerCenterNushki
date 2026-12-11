@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import academyLogo from "../assets/oxford-logo.png";
 import PersonAvatar from "../components/PersonAvatar";
+import ProfilePhotoPicker from "../components/ProfilePhotoPicker";
 import PortalDashboardHeader, { PortalDashboardFooter, PortalSearch } from "../components/PortalDashboardChrome";
 import PortalIcon from "../components/PortalIcon";
 import RoleAssistant from "../components/RoleAssistant";
@@ -458,6 +459,7 @@ export default function AdminDashboard({
   const [studentFormError, setStudentFormError] = useState("");
   const [admissionRecommendation, setAdmissionRecommendation] = useState("");
   const [profilePhotoError, setProfilePhotoError] = useState("");
+  const [admissionExpiryNow, setAdmissionExpiryNow] = useState(() => Date.now());
   const approvalLocks = useRef(new Set());
   const studentIdSequence = useRef(students.length);
   const [noticeForm, setNoticeForm] = useState({ title: "", message: "" });
@@ -468,6 +470,7 @@ export default function AdminDashboard({
     email: "",
     gender: "",
     photoDataUrl: "",
+    avatarStyle: "",
     course: "Basic Computer",
     batch: "",
     qualification: "Matric",
@@ -479,6 +482,7 @@ export default function AdminDashboard({
     phone: "",
     gender: "",
     photoDataUrl: "",
+    avatarStyle: "",
     role: "Instructor",
     course: "Basic Computer",
     batch: "",
@@ -495,6 +499,7 @@ export default function AdminDashboard({
     phone: "",
     gender: "",
     photoDataUrl: "",
+    avatarStyle: "",
     role: "Instructor",
     course: "Basic Computer",
     batch: "",
@@ -560,6 +565,11 @@ export default function AdminDashboard({
     setAttendanceRecords(safeData.attendanceRecords);
   }), []);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setAdmissionExpiryNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   function applyDataSnapshot(data) {
     const safeData = normalizeDashboardData(data);
     setAdmissions(safeData.admissions);
@@ -574,6 +584,11 @@ export default function AdminDashboard({
   }
 
   const today = toLocalDateISO();
+  const visibleAdmissions = admissions.filter((admission) => {
+    if (admission.status !== "Rejected" || !admission.rejectedAt) return true;
+    const rejectedAt = Date.parse(admission.rejectedAt);
+    return !Number.isFinite(rejectedAt) || admissionExpiryNow - rejectedAt < 24 * 60 * 60 * 1000;
+  });
   const academicYear = Number(today.slice(0, 4));
   const currentDateLabel = new Date(`${today}T12:00:00`).toLocaleDateString("en-PK", {
     weekday: "short",
@@ -608,7 +623,7 @@ export default function AdminDashboard({
   }, [students, studentSearch, feeFilter, courseFilter, globalSearch]);
 
   const dueStudents = students.filter((s) => s.feeStatus === "Due");
-  const newAdmissions = admissions.filter((a) => a.status === "New" || a.status === "Pending").length;
+  const newAdmissions = visibleAdmissions.filter((a) => a.status === "New" || a.status === "Pending").length;
   const eligibleStudentBatches = batches.filter((batch) => batch.course === studentForm.course && batchMatchesGender(batch, studentForm.gender, sessions));
   const activeTeachers = useMemo(
     () => teachers.filter((teacher) => teacher.status !== "Archived"),
@@ -654,10 +669,7 @@ export default function AdminDashboard({
     () => getAttendanceRows(attendanceRecords, students, attendanceDate, attendanceBatch),
     [attendanceRecords, students, attendanceDate, attendanceBatch],
   );
-  const todayAttendance = useMemo(
-    () => getAttendanceRows(attendanceRecords, students, today),
-    [attendanceRecords, students, today],
-  );
+  const todayAttendance = getAttendanceRows(attendanceRecords, students, today);
   const todayAttendanceCounts = ["Present", "Absent", "Late", "Excused"].map((status) => ({
     label: status,
     value: todayAttendance.filter((item) => item.status === status).length,
@@ -682,14 +694,13 @@ export default function AdminDashboard({
   const matchingBatches = batches.filter((batch) => !sectionQuery || `${batch.id} ${batch.course} ${batch.sessionName} ${batch.days} ${batch.time} ${batch.room}`.toLowerCase().includes(sectionQuery));
   const matchingSessions = sessions.filter((session) => !sectionQuery || `${session.id} ${session.name} ${session.audience} ${session.days} ${session.time}`.toLowerCase().includes(sectionQuery));
 
-  const globalResults = useMemo(() => {
-    if (!globalSearch.trim()) return [];
+  const globalResults = !globalSearch.trim() ? [] : (() => {
     const term = globalSearch.trim().toLowerCase();
     return [
       ...students
         .filter((s) => `${s.name} ${s.father} ${s.phone} ${s.email} ${s.id} ${s.course} ${s.batch}`.toLowerCase().includes(term))
         .map((s) => ({ type: "Student", label: s.name, id: s.id })),
-      ...admissions
+      ...visibleAdmissions
         .filter((a) => `${a.name} ${a.father} ${a.phone} ${a.email} ${a.id} ${a.course} ${a.batch} ${a.qualification}`.toLowerCase().includes(term))
         .map((a) => ({ type: "Admission", label: a.name, id: a.id })),
       ...activeTeachers
@@ -712,7 +723,7 @@ export default function AdminDashboard({
         .filter((notice) => `${notice.title} ${notice.message} ${notice.date}`.toLowerCase().includes(term))
         .map((notice) => ({ type: "Notice", label: notice.title, id: notice.id })),
     ].slice(0, 8);
-  }, [globalSearch, students, admissions, activeTeachers, courses, batches, sessions, notices]);
+  })();
 
   function selectGlobalResult(result) {
     setGlobalSearch("");
@@ -770,6 +781,7 @@ export default function AdminDashboard({
       role: teacher.role || "Instructor",
       gender: teacher.gender || "",
       photoDataUrl: teacher.photoDataUrl || "",
+      avatarStyle: teacher.avatarStyle || "",
       course: teacher.courses?.[0] || "Basic Computer",
       batch: teacher.batch || "",
       days: SCHOOL_DAYS,
@@ -789,7 +801,7 @@ export default function AdminDashboard({
     setProfilePhotoError("");
     try {
       const photoDataUrl = await compressProfileImage(file);
-      setForm((current) => ({ ...current, photoDataUrl }));
+      setForm((current) => ({ ...current, photoDataUrl, avatarStyle: "" }));
     } catch (error) {
       setProfilePhotoError(error.message || "The selected photo could not be processed.");
     }
@@ -836,9 +848,7 @@ export default function AdminDashboard({
       if (!result.found) return;
       approvalLocks.current.delete(id);
       applyDataSnapshot(result.data);
-      setSelectedAdmission((current) =>
-        current?.id === id ? { ...current, status } : current
-      );
+      setSelectedAdmission(result.data.admissions.find((item) => String(item.id) === String(id)) || null);
       return;
     }
 
@@ -907,10 +917,15 @@ export default function AdminDashboard({
         phone: applicant.phone || "",
         gender: applicant.gender || "",
         photoDataUrl: applicant.photoDataUrl || "",
+        avatarStyle: applicant.avatarStyle || "",
         dob: applicant.dob || "",
         qualification: applicant.qualification || "",
         readinessStatus: applicant.readinessStatus || "Not assessed",
         readinessPercent: applicant.readinessPercent ?? null,
+        skillLevel: applicant.skillLevel || "Not assessed",
+        skillLevelAssessment: applicant.skillLevelAssessment || "",
+        answerScores: applicant.answerScores || {},
+        readinessQuestions: applicant.readinessQuestions || [],
         readinessAnswers: applicant.readinessAnswers || {},
         prerequisiteCourse: applicant.prerequisiteCourse || "",
         course: courseName,
@@ -949,14 +964,18 @@ export default function AdminDashboard({
     }
 
     const currentAdmissions = savedData.admissions.length ? savedData.admissions : admissions;
-    const nextAdmissions = currentAdmissions.map((item) =>
-      item.id === id ? { ...item, fee: getCourseFee(item.course, currentCourses), status } : item
-    );
+    const nextAdmissions = currentAdmissions.map((item) => item.id === id ? {
+      ...item,
+      fee: getCourseFee(item.course, currentCourses),
+      status,
+      rejectedAt: "",
+      decisionAt: new Date().toISOString(),
+    } : item);
     setActionNotice(null);
     setAdmissions(nextAdmissions);
     saveAdminData({ admissions: nextAdmissions });
     setSelectedAdmission((current) =>
-      current?.id === id ? { ...current, status } : current
+      current?.id === id ? { ...current, status, rejectedAt: "", decisionAt: new Date().toISOString() } : current
     );
   }
 
@@ -1075,6 +1094,7 @@ export default function AdminDashboard({
       email: "",
       gender: "",
       photoDataUrl: "",
+      avatarStyle: "",
       course: "Basic Computer",
       batch: "",
       qualification: "Matric",
@@ -1106,6 +1126,7 @@ export default function AdminDashboard({
       phone: "",
       gender: "",
       photoDataUrl: "",
+      avatarStyle: "",
       role: "Instructor",
       course: "Basic Computer",
       batch: "",
@@ -1344,7 +1365,7 @@ export default function AdminDashboard({
         return;
       }
       nextStudents = students.map((student) => String(student.id) === String(request.studentId)
-        ? { ...student, father: request.requestedFather, phone: request.requestedPhone, ...(request.requestedPhotoDataUrl ? { photoDataUrl: request.requestedPhotoDataUrl } : {}) }
+        ? { ...student, father: request.requestedFather, phone: request.requestedPhone, ...(request.requestedPhotoDataUrl ? { photoDataUrl: request.requestedPhotoDataUrl, avatarStyle: "" } : request.requestedAvatarStyle ? { avatarStyle: request.requestedAvatarStyle, photoDataUrl: "" } : {}) }
         : student);
       setStudents(nextStudents);
     }
@@ -1579,13 +1600,13 @@ export default function AdminDashboard({
                   </select>
                 </div>
                 <div className="space-y-3">
-                  {admissions.filter((item) => admissionFilter === "All" || item.status === admissionFilter).slice(0, 5).map((admission) => (
+                  {visibleAdmissions.filter((item) => admissionFilter === "All" || item.status === admissionFilter).slice(0, 5).map((admission) => (
                     <div
                       key={admission.id}
                       className="flex flex-col gap-3 rounded-2xl border border-slate-100 p-4 transition hover:border-cyan-200 hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <PersonAvatar photo={admission.photoDataUrl} gender={admission.gender} name={admission.name} className="h-12 w-12" />
+                        <PersonAvatar photo={admission.photoDataUrl} gender={admission.gender} avatarStyle={admission.avatarStyle} name={admission.name} className="h-12 w-12" />
                         <div className="min-w-0">
                           <p className="truncate font-bold text-slate-800">
                             {admission.name}
@@ -1598,6 +1619,7 @@ export default function AdminDashboard({
                             {admission.phone} · {admission.qualification || "Qualification pending"}
                           </p>
                           <p className="mt-1 text-[11px] text-slate-400">Applied {admission.date || "Date not recorded"}</p>
+                          {admission.status === "Rejected" && admission.rejectedAt && <p className="mt-1 text-[10px] text-rose-600">Rejected {new Date(admission.rejectedAt).toLocaleString("en-PK")} · hidden after 24 hours</p>}
                           {admission.readinessPercent != null && <p className="mt-1 text-[11px] font-bold text-cyan-800">{admission.readinessStatus} · {admission.readinessPercent}% ready{admission.prerequisiteCourse ? ` · Suggested: ${admission.prerequisiteCourse}` : ""}</p>}
                         </div>
                       </div>
@@ -1638,7 +1660,7 @@ export default function AdminDashboard({
                       </div>
                     </div>
                   ))}
-                  {!admissions.filter((item) => admissionFilter === "All" || item.status === admissionFilter).length && (
+                  {!visibleAdmissions.filter((item) => admissionFilter === "All" || item.status === admissionFilter).length && (
                     <EmptyState title="No admissions in this view" message="New applications will appear here." />
                   )}
                 </div>
@@ -1683,8 +1705,8 @@ export default function AdminDashboard({
               />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  ["Approved applications", admissions.filter((a) => a.status === "Approved").length, "attendance"],
-                  ["Applications in review", admissions.filter((a) => a.status === "Under Review").length, "admissions"],
+                  ["Approved applications", visibleAdmissions.filter((a) => a.status === "Approved").length, "attendance"],
+                  ["Applications in review", visibleAdmissions.filter((a) => a.status === "Under Review").length, "admissions"],
                   ["Paid student accounts", students.filter((s) => s.feeStatus === "Paid").length, "money"],
                   ["Open course seats", courses.reduce((n, c) => n + Math.max(0, c.seats - c.enrolled), 0), "courses"],
                 ].map(([label, value, icon]) => (
@@ -1741,6 +1763,7 @@ export default function AdminDashboard({
                         <InfoCell label="Guardian name" value={`${request.currentFather || "Not provided"} → ${request.requestedFather || "Not provided"}`} />
                         <InfoCell label="Phone number" value={`${request.currentPhone || "Not provided"} → ${request.requestedPhone || "Not provided"}`} />
                       </div>
+                      {(request.requestedPhotoDataUrl || request.requestedAvatarStyle) && <div className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3"><PersonAvatar photo={request.currentPhotoDataUrl} gender={request.currentGender} avatarStyle={request.currentAvatarStyle} name={request.studentName} className="h-11 w-11" /><span aria-hidden="true" className="font-bold text-slate-400">→</span><PersonAvatar photo={request.requestedPhotoDataUrl} gender={request.currentGender} avatarStyle={request.requestedAvatarStyle} name={request.studentName} className="h-11 w-11" /><p className="text-xs font-semibold text-slate-600">Requested profile picture update</p></div>}
                       {request.reason && <p className="mt-3 break-words text-sm leading-6 text-slate-600">{request.reason}</p>}
                       {["New", "Under Review"].includes(request.status) && (
                         <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -1823,7 +1846,7 @@ export default function AdminDashboard({
                       <tr key={student.id} className="transition hover:bg-slate-50/80">
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <PersonAvatar photo={student.photoDataUrl} gender={student.gender} name={student.name} className="h-11 w-11" />
+                            <PersonAvatar photo={student.photoDataUrl} gender={student.gender} avatarStyle={student.avatarStyle} name={student.name} className="h-11 w-11" />
                             <div className="min-w-0">
                               <p className="font-bold text-slate-800">{student.name}</p>
                               <p className="mt-1 text-xs text-slate-400">{student.id} · {student.phone}</p>
@@ -1874,7 +1897,7 @@ export default function AdminDashboard({
                 <div key={student.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <PersonAvatar photo={student.photoDataUrl} gender={student.gender} name={student.name} className="h-12 w-12" />
+                      <PersonAvatar photo={student.photoDataUrl} gender={student.gender} avatarStyle={student.avatarStyle} name={student.name} className="h-12 w-12" />
                       <div className="min-w-0">
                         <p className="font-black text-slate-800">{student.name}</p>
                         <p className="mt-1 text-xs text-slate-400">{student.id}</p>
@@ -2117,7 +2140,7 @@ export default function AdminDashboard({
                   {teachers.map((teacher) => (
                     <div key={teacher.id} className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm">
                       <div className="flex items-center gap-3">
-                        <PersonAvatar photo={teacher.photoDataUrl} gender={teacher.gender} name={teacher.name} className="h-14 w-14" />
+                        <PersonAvatar photo={teacher.photoDataUrl} gender={teacher.gender} avatarStyle={teacher.avatarStyle} name={teacher.name} className="h-14 w-14" />
                         <div>
                           <h3 className="font-black text-[#082B59]">{teacher.name}</h3>
                           <p className="text-xs text-slate-400">{teacher.id} · Teacher</p>
@@ -2208,7 +2231,7 @@ export default function AdminDashboard({
                   <article key={teacher.id} className="flex min-w-0 flex-col rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#F5B91B]/50 hover:shadow-lg">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <PersonAvatar photo={teacher.photoDataUrl} gender={teacher.gender} name={teacher.name || "Faculty"} className="h-14 w-14" />
+                        <PersonAvatar photo={teacher.photoDataUrl} gender={teacher.gender} avatarStyle={teacher.avatarStyle} name={teacher.name || "Faculty"} className="h-14 w-14" />
                         <div className="min-w-0">
                           <h3 className="truncate font-black text-[#082B59]">{teacher.name}</h3>
                           <p className="mt-0.5 text-xs text-slate-500">{teacher.role || "Instructor"} · {teacher.id}</p>
@@ -2389,7 +2412,7 @@ export default function AdminDashboard({
           wide
         >
           <div className="mb-5 flex items-center gap-4 rounded-2xl bg-[#082B59] p-5 text-white">
-            <PersonAvatar photo={selectedStudent.photoDataUrl} gender={selectedStudent.gender} name={selectedStudent.name} className="h-16 w-16" />
+            <PersonAvatar photo={selectedStudent.photoDataUrl} gender={selectedStudent.gender} avatarStyle={selectedStudent.avatarStyle} name={selectedStudent.name} className="h-16 w-16" />
             <div>
               <h3 className="text-xl font-black">{selectedStudent.name}</h3>
               <p className="mt-1 text-xs text-blue-200">{selectedStudent.course} · {selectedStudent.batch}</p>
@@ -2526,7 +2549,7 @@ export default function AdminDashboard({
           onClose={() => setModal(null)}
         >
           <div className="mb-5 flex items-center gap-3 rounded-2xl bg-slate-50 p-4">
-            <PersonAvatar photo={selectedAdmission.photoDataUrl} gender={selectedAdmission.gender} name={selectedAdmission.name} className="h-14 w-14" />
+            <PersonAvatar photo={selectedAdmission.photoDataUrl} gender={selectedAdmission.gender} avatarStyle={selectedAdmission.avatarStyle} name={selectedAdmission.name} className="h-14 w-14" />
             <div>
               <p className="font-black text-slate-800">{selectedAdmission.name}</p>
               <p className="text-xs text-slate-500">{selectedAdmission.course}</p>
@@ -2546,10 +2569,17 @@ export default function AdminDashboard({
             <InfoCell label="Application date" value={selectedAdmission.date} />
             <InfoCell label="Submitted at" value={selectedAdmission.submittedAtLabel || selectedAdmission.submittedAt} />
             <InfoCell label="Current status" value={selectedAdmission.status} />
+            <InfoCell label="Email" value={selectedAdmission.email || "Not provided"} />
             <InfoCell label="Gender" value={selectedAdmission.gender || "Not specified"} />
             <InfoCell label="Readiness" value={selectedAdmission.readinessStatus ? `${selectedAdmission.readinessStatus} · ${selectedAdmission.readinessPercent ?? 0}% able` : "Not assessed"} />
+            <InfoCell label="Estimated skill level" value={selectedAdmission.skillLevel || "Not assessed"} />
+            {selectedAdmission.skillLevelAssessment && <div className="col-span-2 rounded-xl border border-cyan-200 bg-cyan-50 p-3 text-xs leading-5 text-slate-700">{selectedAdmission.skillLevelAssessment}</div>}
             {selectedAdmission.prerequisiteCourse && <InfoCell label="Suggested prerequisite" value={selectedAdmission.prerequisiteCourse} />}
           </div>
+          {Array.isArray(selectedAdmission.readinessQuestions) && selectedAdmission.readinessQuestions.length > 0 && <section className="mt-4 space-y-2" aria-label="Applicant readiness responses">
+            <h3 className="text-xs font-black uppercase tracking-wide text-slate-500">Applicant&apos;s written readiness answers</h3>
+            {selectedAdmission.readinessQuestions.map((question, index) => <article key={question.id || index} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs font-bold text-[#082B59]">{index + 1}. {question.prompt}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{selectedAdmission.readinessAnswers?.[question.id] || "No answer recorded."}</p><p className="mt-1 text-[11px] font-semibold text-slate-500">Response estimate: {selectedAdmission.answerScores?.[question.id] ?? "—"}%</p></article>)}
+          </section>}
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
             <label className="block text-xs font-black text-slate-700" htmlFor="admission-recommendation">Recommendation for the applicant</label>
             <p className="mt-1 text-xs leading-5 text-slate-600">For example: complete Basic Computer first, then apply for Web Development.</p>
@@ -2697,15 +2727,8 @@ export default function AdminDashboard({
                   <option value="">Choose gender</option><option value="Male">Male</option><option value="Female">Female</option>
                 </select>
               </Field>
-              <div>
-                <span className="mb-1.5 block text-xs font-bold text-slate-600">Student photo (optional)</span>
-                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                  <PersonAvatar photo={studentForm.photoDataUrl} gender={studentForm.gender} name={studentForm.name || "Student"} className="h-11 w-11" />
-                  <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59] hover:border-cyan-300">Choose photo<input type="file" accept="image/*" onChange={(event) => selectProfilePhoto(event, setStudentForm)} className="sr-only" /></label>
-                </div>
-              </div>
+              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Student photo (optional)</span><ProfilePhotoPicker name={studentForm.name || "Student"} gender={studentForm.gender} photo={studentForm.photoDataUrl} avatarStyle={studentForm.avatarStyle} onAvatar={(avatarStyle) => setStudentForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(event) => selectProfilePhoto(event, setStudentForm)} error={profilePhotoError} /></div>
             </div>
-            {profilePhotoError && <p role="alert" className="text-xs font-semibold text-rose-700">{profilePhotoError}</p>}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Course">
                 <select className={inputClass} value={studentForm.course} onChange={(e) => updateStudentCourse(e.target.value)}>
@@ -2755,14 +2778,7 @@ export default function AdminDashboard({
               <Field label="Gender (for profile avatar)">
                 <select className={inputClass} value={teacherForm.gender} onChange={(e) => setTeacherForm((v) => ({ ...v, gender: e.target.value }))}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select>
               </Field>
-              <div>
-                <span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span>
-                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                  <PersonAvatar photo={teacherForm.photoDataUrl} gender={teacherForm.gender} name={teacherForm.name || "Faculty"} className="h-11 w-11" />
-                  <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59] hover:border-cyan-300">Choose photo<input type="file" accept="image/*" onChange={(event) => selectProfilePhoto(event, setTeacherForm)} className="sr-only" /></label>
-                </div>
-              </div>
-              {profilePhotoError && <p role="alert" className="text-xs font-semibold text-rose-700 sm:col-span-2">{profilePhotoError}</p>}
+              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span><ProfilePhotoPicker name={teacherForm.name || "Faculty"} gender={teacherForm.gender} photo={teacherForm.photoDataUrl} avatarStyle={teacherForm.avatarStyle} onAvatar={(avatarStyle) => setTeacherForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(event) => selectProfilePhoto(event, setTeacherForm)} error={profilePhotoError} /></div>
               <Field label="Email (optional, for faculty profile matching)">
                 <input type="email" className={inputClass} value={teacherForm.email} onChange={(e) => setTeacherForm((v) => ({ ...v, email: e.target.value }))} placeholder="teacher@example.com" />
               </Field>
@@ -2820,14 +2836,7 @@ export default function AdminDashboard({
               <Field label="Gender (for profile avatar)">
                 <select className={inputClass} value={teacherReviewForm.gender} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, gender: e.target.value }))}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select>
               </Field>
-              <div>
-                <span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span>
-                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                  <PersonAvatar photo={teacherReviewForm.photoDataUrl} gender={teacherReviewForm.gender} name={teacherReviewForm.name || "Faculty"} className="h-11 w-11" />
-                  <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#082B59] hover:border-cyan-300">Change photo<input type="file" accept="image/*" onChange={(event) => selectProfilePhoto(event, setTeacherReviewForm)} className="sr-only" /></label>
-                </div>
-              </div>
-              {profilePhotoError && <p role="alert" className="text-xs font-semibold text-rose-700 sm:col-span-2">{profilePhotoError}</p>}
+              <div><span className="mb-1.5 block text-xs font-bold text-slate-600">Faculty photo (optional)</span><ProfilePhotoPicker name={teacherReviewForm.name || "Faculty"} gender={teacherReviewForm.gender} photo={teacherReviewForm.photoDataUrl} avatarStyle={teacherReviewForm.avatarStyle} onAvatar={(avatarStyle) => setTeacherReviewForm((current) => ({ ...current, avatarStyle, photoDataUrl: "" }))} onGallery={(event) => selectProfilePhoto(event, setTeacherReviewForm)} error={profilePhotoError} /></div>
               <Field label="Email (optional)">
                 <input type="email" className={inputClass} value={teacherReviewForm.email} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, email: e.target.value }))} />
               </Field>

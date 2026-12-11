@@ -20,9 +20,7 @@ export default function ThemeToggle({ compact = false, lightHeader = false, clas
   }, [theme]);
 
   const nextTheme = theme === "dark" ? "light" : "dark";
-  const headerStyle = lightHeader
-    ? "border-slate-200 bg-white/85 text-[#082B59] hover:bg-slate-100"
-    : "border-white/20 bg-white/10 text-white hover:bg-white/20";
+  const headerStyle = lightHeader ? "theme-toggle-light-header" : "theme-toggle-dark-header";
   return (
     <button
       type="button"
@@ -30,9 +28,9 @@ export default function ThemeToggle({ compact = false, lightHeader = false, clas
       aria-label={`Switch to ${nextTheme} mode`}
       aria-pressed={theme === "dark"}
       title={`Switch to ${nextTheme} mode`}
-      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition active:scale-[.98] ${headerStyle} ${compact ? "w-11 px-0" : ""} ${className}`}
+      className={`theme-toggle-button inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition active:scale-[.98] ${headerStyle} ${compact ? "w-11 px-0" : ""} ${className}`}
     >
-      <PortalIcon name={theme === "dark" ? "sun" : "moon"} size={17} />
+      <span className="theme-toggle-icon-badge grid h-7 w-7 shrink-0 place-items-center rounded-lg"><PortalIcon name={theme === "dark" ? "sun" : "moon"} size={17} /></span>
       {!compact && <span className="hidden xl:inline">{theme === "dark" ? "Light" : "Dark"}</span>}
     </button>
   );

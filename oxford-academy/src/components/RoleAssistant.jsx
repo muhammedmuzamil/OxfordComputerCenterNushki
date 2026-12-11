@@ -1,8 +1,24 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PortalIcon from "./PortalIcon";
 
-function RobotMark() {
-  return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-6 w-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v2M8 5h8a4 4 0 0 1 4 4v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a4 4 0 0 1 4-4Z" /><path d="M8.5 11h.01M15.5 11h.01M9 15h6M2 10v4M22 10v4" /></svg>;
+function RobotMascot({ className = "" }) {
+  return (
+    <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" className={`assistant-robot ${className}`}>
+      <path d="M32 5v6" stroke="var(--assistant-robot-stroke)" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="32" cy="5" r="3.5" fill="var(--assistant-robot-accent)" />
+      <rect x="6" y="22" width="8" height="15" rx="4" fill="var(--assistant-robot-accent)" />
+      <rect x="50" y="22" width="8" height="15" rx="4" fill="var(--assistant-robot-accent)" />
+      <rect x="12" y="12" width="40" height="35" rx="13" fill="var(--assistant-robot-shell)" stroke="var(--assistant-robot-stroke)" strokeWidth="2.5" />
+      <rect x="17" y="18" width="30" height="23" rx="9" fill="var(--assistant-robot-face)" />
+      <ellipse cx="25" cy="29" rx="2.6" ry="3.3" fill="var(--assistant-robot-stroke)" />
+      <ellipse cx="39" cy="29" rx="2.6" ry="3.3" fill="var(--assistant-robot-stroke)" />
+      <circle cx="21" cy="35" r="2.1" fill="var(--assistant-robot-blush)" />
+      <circle cx="43" cy="35" r="2.1" fill="var(--assistant-robot-blush)" />
+      <path d="M27 36c1.2 1.5 2.8 2.2 5 2.2s3.8-.7 5-2.2" stroke="var(--assistant-robot-stroke)" strokeWidth="2" strokeLinecap="round" />
+      <path d="M19 48c2.8-3 7-4.5 13-4.5S42.2 45 45 48v8H19v-8Z" fill="var(--assistant-robot-body)" stroke="var(--assistant-robot-stroke)" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M23 56v3m18-3v3" stroke="var(--assistant-robot-stroke)" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 function answerQuestion(role, prompt, context) {
@@ -65,10 +81,28 @@ function answerQuestion(role, prompt, context) {
   return "I can answer using the public course and session details currently listed on this website. If a detail is not listed, I will say so.";
 }
 
-export default function RoleAssistant({ role = "public", context = {}, className = "", triggerLabel = "Assistant" }) {
+export default function RoleAssistant({ role = "public", context = {}, className = "", triggerLabel = "Have a question? Ask here" }) {
   const [open, setOpen] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [nearFooter, setNearFooter] = useState(false);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState([]);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    const footerElements = document.querySelectorAll(".oxford-site footer, .portal-dashboard-footer");
+    if (!footerElements.length || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      setNearFooter(entries.some((entry) => entry.isIntersecting));
+    }, { rootMargin: "0px 0px 160px 0px", threshold: 0 });
+    footerElements.forEach((footer) => observer.observe(footer));
+    return () => observer.disconnect();
+  }, []);
 
   function submit(event) {
     event.preventDefault();
@@ -83,12 +117,12 @@ export default function RoleAssistant({ role = "public", context = {}, className
   }
 
   return (
-    <div className={`role-assistant no-print fixed bottom-5 left-4 z-[70] sm:left-6 ${className}`}>
+    <div className={`role-assistant no-print fixed bottom-5 left-4 z-[70] transition-all duration-300 sm:left-6 ${nearFooter ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100"} ${className}`} aria-hidden={nearFooter}>
       {open && (
         <section className="role-assistant-panel mb-3 flex max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" aria-label="Role-aware academy assistant">
-          <header className="flex items-center justify-between gap-3 bg-[#082B59] px-4 py-3 text-white">
-            <div className="flex items-center gap-2"><span className="grid h-9 w-9 place-items-center rounded-xl bg-white/10 text-[#F5B91B]"><RobotMark /></span><div><p className="text-sm font-black">Academy Assistant</p><p className="text-[10px] text-blue-200">{role === "public" ? "Public information" : `${role[0].toUpperCase()}${role.slice(1)} portal help`}</p></div></div>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="grid h-10 w-10 place-items-center rounded-xl text-lg transition hover:bg-white/10">×</button>
+          <header className="assistant-panel-header flex items-center justify-between gap-3 px-4 py-3 text-white">
+            <div className="flex items-center gap-2"><span className="assistant-mascot-frame grid h-12 w-12 shrink-0 place-items-center rounded-2xl"><RobotMascot className="h-11 w-11" /></span><div><p className="text-sm font-black">Academy Assistant</p><p className="text-[10px] text-blue-200">{role === "public" ? "Public information" : `${role[0].toUpperCase()}${role.slice(1)} portal help`}</p></div></div>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant panel" className="grid h-10 w-10 place-items-center rounded-xl text-lg transition hover:bg-white/10">×</button>
           </header>
           <div className="min-h-24 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3" aria-live="polite">
             {!messages.length && <p className="rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 text-slate-600">{answerQuestion(role, "hello", context)}</p>}
@@ -96,12 +130,19 @@ export default function RoleAssistant({ role = "public", context = {}, className
           </div>
           <form onSubmit={submit} className="flex gap-2 border-t border-slate-200 bg-white p-3">
             <label className="sr-only" htmlFor={`assistant-input-${role}`}>Ask the academy assistant</label>
-            <input id={`assistant-input-${role}`} value={draft} onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Ask about courses or your portal" />
+            <input ref={inputRef} id={`assistant-input-${role}`} value={draft} onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-cyan-400" placeholder="Ask about courses or your portal" />
             <button type="submit" disabled={!draft.trim()} aria-label="Send question" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#F5B91B] text-[#082B59] transition hover:bg-yellow-300 disabled:opacity-50"><PortalIcon name="arrow" size={18} /></button>
           </form>
         </section>
       )}
-      <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} className="ml-auto flex min-h-14 max-w-[min(18rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-white/40 bg-[#082B59] px-4 py-2 text-left text-sm font-black leading-5 text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-[#0A356E]"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-[#F5B91B]"><RobotMark /></span><span>{triggerLabel}</span></button>
+      {minimized ? (
+        <button type="button" onClick={() => { setMinimized(false); setOpen(true); }} aria-label="Expand academy assistant" className="assistant-minimized-trigger grid h-[68px] w-[68px] place-items-center rounded-full border shadow-xl transition hover:-translate-y-0.5"><RobotMascot className="h-[58px] w-[58px]" /></button>
+      ) : (
+        <div className="flex items-center justify-end gap-1.5">
+          <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} className="assistant-trigger flex min-h-[68px] max-w-[min(19rem,calc(100vw-4rem))] items-center gap-2.5 rounded-[22px] border px-3 py-2 text-left text-sm font-black leading-5 shadow-xl transition hover:-translate-y-0.5 sm:gap-3 sm:px-4"><span className="assistant-mascot-frame grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl"><RobotMascot className="h-[50px] w-[50px]" /></span><span>{triggerLabel}</span></button>
+          <button type="button" onClick={() => { setOpen(false); setMinimized(true); }} aria-label="Minimize academy assistant" title="Minimize assistant" className="assistant-minimize-button grid h-10 w-10 shrink-0 place-items-center rounded-full border text-xl font-black leading-none shadow-lg transition hover:scale-105">×</button>
+        </div>
+      )}
     </div>
   );
 }

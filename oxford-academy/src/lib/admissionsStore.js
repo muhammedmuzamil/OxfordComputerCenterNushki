@@ -820,8 +820,14 @@ export function revokeAdmissionEnrollment(admissionId, status = "Rejected") {
 
   const studentsToRemove = current.students.filter((student) => String(student.admissionId || "") === id);
   const cleanup = cleanupStudentLinks(current, studentsToRemove);
+  const decisionAt = new Date().toISOString();
   const admissions = current.admissions.map((record) =>
-    String(record.id) === id ? { ...record, status } : record
+    String(record.id) === id ? {
+      ...record,
+      status,
+      decisionAt,
+      rejectedAt: status === "Rejected" || status === "Revoked" ? decisionAt : "",
+    } : record
   );
   const result = saveAdminData({ ...cleanup, admissions });
   return {
