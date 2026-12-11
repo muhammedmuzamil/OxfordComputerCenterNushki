@@ -4,12 +4,15 @@ import academyLogo from "../assets/oxford-logo.png";
 import {
   hasStoredAdminDataField,
   ensureAdminDataReady,
+  deleteStudentRecord,
   loadAdminData,
+  revokeAdmissionEnrollment,
   saveAdminData,
   subscribeAdminData,
 } from "../lib/admissionsStore";
 
 const COURSE_FEE = 1000;
+const EVENING_TIME = "04:30 PM - 06:30 PM";
 
 function toLocalDateISO(date = new Date()) {
   const year = date.getFullYear();
@@ -24,7 +27,8 @@ const initialBatches = [
     course: "Basic Computer",
     room: "Computer Lab 1",
     days: "Mon, Wed, Fri",
-    time: "09:00 AM – 10:30 AM",
+    shift: "Evening",
+    time: "04:30 PM - 06:30 PM",
     capacity: 25,
     enrolled: 0,
   },
@@ -33,7 +37,8 @@ const initialBatches = [
     course: "Graphic Designing",
     room: "Design Lab",
     days: "Mon, Tue, Thu",
-    time: "11:00 AM – 12:30 PM",
+    shift: "Evening",
+    time: "04:30 PM - 06:30 PM",
     capacity: 20,
     enrolled: 0,
   },
@@ -42,7 +47,8 @@ const initialBatches = [
     course: "Video Editing",
     room: "Media Lab",
     days: "Tue, Thu, Sat",
-    time: "02:00 PM – 03:30 PM",
+    shift: "Evening",
+    time: "04:30 PM - 06:30 PM",
     capacity: 20,
     enrolled: 0,
   },
@@ -51,7 +57,8 @@ const initialBatches = [
     course: "Web Development",
     room: "Computer Lab 2",
     days: "Mon, Wed, Sat",
-    time: "03:30 PM – 05:00 PM",
+    shift: "Evening",
+    time: "04:30 PM - 06:30 PM",
     capacity: 20,
     enrolled: 0,
   },
@@ -66,7 +73,7 @@ const initialTeachers = [
     courses: ["Basic Computer", "Web Development"],
     batch: "BC-01, WD-01",
     days: "Mon, Wed, Sat",
-    time: "09:00 AM - 05:00 PM",
+    time: "04:30 PM - 06:30 PM",
     qualification: "BS Computer Science",
     status: "Active",
     reviewRating: 4.8,
@@ -80,7 +87,7 @@ const initialTeachers = [
     courses: ["Graphic Designing"],
     batch: "GD-01",
     days: "Mon, Tue, Thu",
-    time: "11:00 AM - 02:00 PM",
+    time: "04:30 PM - 06:30 PM",
     qualification: "BFA Graphic Design",
     status: "Active",
     reviewRating: 4.7,
@@ -94,7 +101,7 @@ const initialTeachers = [
     courses: ["Video Editing"],
     batch: "VE-01",
     days: "Tue, Thu, Sat",
-    time: "02:00 PM - 05:00 PM",
+    time: "04:30 PM - 06:30 PM",
     qualification: "Diploma in Media Production",
     status: "On Leave",
     reviewRating: 4.5,
@@ -171,6 +178,7 @@ const statusStyles = {
   Approved: "bg-emerald-50 text-emerald-700 border-emerald-100",
   Waitlisted: "bg-purple-50 text-purple-700 border-purple-100",
   Rejected: "bg-rose-50 text-rose-700 border-rose-100",
+  Revoked: "bg-slate-100 text-slate-700 border-slate-200",
   Paid: "bg-emerald-50 text-emerald-700 border-emerald-100",
   Due: "bg-rose-50 text-rose-700 border-rose-100",
   Present: "bg-emerald-50 text-emerald-700 border-emerald-100",
@@ -232,7 +240,8 @@ function normalizeDashboardData(value) {
       course: textValue(batch.course, "Course pending"),
       room: textValue(batch.room, "Room pending"),
       days: textValue(batch.days),
-      time: textValue(batch.time),
+      shift: "Evening",
+      time: EVENING_TIME,
       capacity: Number(batch.capacity || 0),
       enrolled: Number(batch.enrolled || 0),
     })),
@@ -247,7 +256,7 @@ function normalizeDashboardData(value) {
         : [textValue(teacher.course)].filter(Boolean),
       batch: Array.isArray(teacher.batch) ? teacher.batch.map((item) => textValue(item)).join(", ") : textValue(teacher.batch),
       days: textValue(teacher.days),
-      time: textValue(teacher.time),
+      time: EVENING_TIME,
       qualification: textValue(teacher.qualification),
       status: textValue(teacher.status, "Active"),
       reviewNotes: textValue(teacher.reviewNotes),
@@ -492,7 +501,7 @@ export default function AdminDashboard({
     course: "Basic Computer",
     batch: "BC-01",
     days: "Mon, Wed, Fri",
-    time: "09:00 AM – 12:00 PM",
+    time: "04:30 PM - 06:30 PM",
     qualification: "",
     status: "Active",
     reviewRating: 5,
@@ -517,7 +526,7 @@ export default function AdminDashboard({
     course: "Basic Computer",
     room: "Computer Lab 1",
     days: "Mon, Wed, Fri",
-    time: "09:00 AM – 10:30 AM",
+    time: "04:30 PM - 06:30 PM",
     capacity: "20",
   });
 
@@ -559,6 +568,15 @@ export default function AdminDashboard({
     setNotices(safeData.notices);
     setAttendanceRecords(safeData.attendanceRecords);
   }), []);
+
+  function applyDataSnapshot(data) {
+    const safeData = normalizeDashboardData(data);
+    setAdmissions(safeData.admissions);
+    setStudents(safeData.students);
+    setBatches(safeData.batches);
+    setCourses(safeData.courses);
+    setAttendanceRecords(safeData.attendanceRecords);
+  }
 
   const today = toLocalDateISO();
   const academicYear = Number(today.slice(0, 4));
@@ -700,17 +718,18 @@ export default function AdminDashboard({
     }
   }
 
-  function createStudentId() {
+  function createStudentId(records = loadAdminData().students) {
     const year = new Date().getFullYear();
     const prefix = `OXF-${year}-`;
-    const highestExisting = students.reduce((highest, student) => {
+    const reservedIds = new Set(loadAdminData()._deletedStudentIds || []);
+    const highestExisting = records.reduce((highest, student) => {
       if (!student.id.startsWith(prefix)) return highest;
       const sequence = Number(student.id.slice(prefix.length));
       return Number.isFinite(sequence) ? Math.max(highest, sequence) : highest;
     }, 0);
     let sequence = Math.max(studentIdSequence.current, highestExisting) + 1;
     let id = `${prefix}${String(sequence).padStart(3, "0")}`;
-    while (students.some((student) => student.id === id)) {
+    while (records.some((student) => student.id === id) || reservedIds.has(id)) {
       sequence += 1;
       id = `${prefix}${String(sequence).padStart(3, "0")}`;
     }
@@ -728,7 +747,7 @@ export default function AdminDashboard({
       course: teacher.courses?.[0] || "Basic Computer",
       batch: teacher.batch || "",
       days: teacher.days || "",
-      time: teacher.time || "",
+      time: EVENING_TIME,
       qualification: teacher.qualification || "",
       status: teacher.status || "Active",
       reviewRating: teacher.reviewRating || 5,
@@ -738,11 +757,25 @@ export default function AdminDashboard({
   }
 
   function updateAdmissionStatus(id, status) {
-    const applicant = admissions.find((item) => item.id === id);
+    const savedData = loadAdminData();
+    const applicant = savedData.admissions.find((item) => String(item.id) === String(id))
+      || admissions.find((item) => String(item.id) === String(id));
     if (!applicant) return;
-    const savedStudents = loadAdminData().students;
-    const alreadyEnrolled = [...students, ...savedStudents].some(
-      (student) => student.admissionId === id
+
+    if (status === "Rejected" || status === "Revoked") {
+      const result = revokeAdmissionEnrollment(id, status);
+      if (!result.found) return;
+      approvalLocks.current.delete(id);
+      applyDataSnapshot(result.data);
+      setSelectedAdmission((current) =>
+        current?.id === id ? { ...current, status } : current
+      );
+      return;
+    }
+
+    const savedStudents = savedData.students;
+    const alreadyEnrolled = savedStudents.some(
+      (student) => String(student.admissionId || "") === String(id)
     );
 
     if (
@@ -751,25 +784,12 @@ export default function AdminDashboard({
       !alreadyEnrolled
     ) {
       approvalLocks.current.add(id);
-      const requestedShift = String(applicant.preferredBatch || applicant.batch || "").toLowerCase();
-      const hasRequestedShift = ["morning", "afternoon", "evening"].some((shift) => requestedShift.includes(shift));
-      const courseBatches = batches.filter((batch) => batch.course === applicant.course);
-      const shiftHour = (time) => {
-        const match = String(time || "").match(/(\d{1,2})(?::\d{2})?\s*(AM|PM)/i);
-        if (!match) return 12;
-        const hour = Number(match[1]) % 12 + (match[2].toUpperCase() === "PM" ? 12 : 0);
-        return hour;
-      };
-      const matchingShift = courseBatches.filter((batch) => {
-        const hour = shiftHour(batch.time);
-        if (requestedShift.includes("morning")) return hour < 12;
-        if (requestedShift.includes("afternoon")) return hour >= 12 && hour < 16;
-        if (requestedShift.includes("evening")) return hour >= 16;
-        return true;
-      });
-      let assignedBatch = (hasRequestedShift ? matchingShift : courseBatches)
+      const currentBatches = savedData.batches.length ? savedData.batches : batches;
+      const currentCourses = savedData.courses.length ? savedData.courses : courses;
+      const courseBatches = currentBatches.filter((batch) => batch.course === applicant.course);
+      let assignedBatch = courseBatches
         .slice().sort((left, right) => Number(left.enrolled || 0) - Number(right.enrolled || 0))[0];
-      let nextBatches = [...batches];
+      let nextBatches = [...currentBatches];
       if (!assignedBatch) {
         const prefix = applicant.course.split(/\s+/).map((part) => part[0]).join("").toUpperCase().slice(0, 3) || "OXF";
         let sequence = 1;
@@ -778,18 +798,17 @@ export default function AdminDashboard({
           sequence += 1;
           batchId = prefix + "-" + String(sequence).padStart(2, "0");
         }
-        const evening = requestedShift.includes("evening");
-        const afternoon = requestedShift.includes("afternoon");
         assignedBatch = {
           id: batchId, course: applicant.course, room: "Computer Lab",
           days: "Mon, Wed, Fri",
-          time: evening ? "04:30 PM - 06:30 PM" : afternoon ? "02:00 PM - 04:00 PM" : "09:00 AM - 11:00 AM",
+          shift: "Evening",
+          time: "04:30 PM - 06:30 PM",
           capacity: 25, enrolled: 0,
         };
         nextBatches.push(assignedBatch);
       }
       const enrolledStudent = {
-        id: createStudentId(),
+        id: createStudentId(savedStudents),
         admissionId: id,
         email: applicant.email || "",
         userId: applicant.userId || "",
@@ -801,7 +820,7 @@ export default function AdminDashboard({
         course: applicant.course,
         batch: assignedBatch.id,
         batchId: assignedBatch.id,
-        preferredBatch: applicant.preferredBatch || applicant.batch || "",
+        preferredBatch: "Evening",
         admissionDate: applicant.date || today,
         enrollmentDate: today,
         fee: COURSE_FEE,
@@ -809,13 +828,7 @@ export default function AdminDashboard({
         dueDate: today,
         history: [],
       };
-      const currentStudents = [...students];
-      savedStudents.forEach((savedStudent) => {
-        if (!currentStudents.some((student) => student.id === savedStudent.id)) {
-          currentStudents.push(savedStudent);
-        }
-      });
-      const nextStudents = [enrolledStudent, ...currentStudents];
+      const nextStudents = [enrolledStudent, ...savedStudents];
       setStudents(nextStudents);
       saveAdminData({ students: nextStudents });
       nextBatches = nextBatches.map((batch) =>
@@ -824,7 +837,7 @@ export default function AdminDashboard({
           : batch
       );
       setBatches(nextBatches);
-      let nextCourses = courses.map((course) =>
+      let nextCourses = currentCourses.map((course) =>
         course.name === enrolledStudent.course
           ? { ...course, enrolled: Math.min(course.seats, Number(course.enrolled || 0) + 1) }
           : course
@@ -836,7 +849,8 @@ export default function AdminDashboard({
       saveAdminData({ batches: nextBatches, courses: nextCourses });
     }
 
-    const nextAdmissions = admissions.map((item) =>
+    const currentAdmissions = savedData.admissions.length ? savedData.admissions : admissions;
+    const nextAdmissions = currentAdmissions.map((item) =>
       item.id === id ? { ...item, status } : item
     );
     setAdmissions(nextAdmissions);
@@ -844,6 +858,16 @@ export default function AdminDashboard({
     setSelectedAdmission((current) =>
       current?.id === id ? { ...current, status } : current
     );
+  }
+
+  function handleDeleteStudent(student = selectedStudent) {
+    if (!student?.id) return;
+    const result = deleteStudentRecord(student.id);
+    if (!result.deleted) return;
+    applyDataSnapshot(result.data);
+    if (student.admissionId) approvalLocks.current.delete(student.admissionId);
+    setSelectedStudent(null);
+    setModal(null);
   }
 
   function markPaid(student) {
@@ -935,7 +959,7 @@ export default function AdminDashboard({
       course: "Basic Computer",
       batch: "BC-01",
       days: "Mon, Wed, Fri",
-      time: "09:00 AM – 12:00 PM",
+      time: "04:30 PM - 06:30 PM",
       qualification: "",
       status: "Active",
       reviewRating: 5,
@@ -996,7 +1020,7 @@ export default function AdminDashboard({
       course: "Basic Computer",
       room: "Computer Lab 1",
       days: "Mon, Wed, Fri",
-      time: "09:00 AM – 10:30 AM",
+      time: "04:30 PM - 06:30 PM",
       capacity: "20",
     });
     setModal(null);
@@ -1360,7 +1384,7 @@ export default function AdminDashboard({
                     aria-label="Filter admissions by status"
                     className={`${inputClass} max-w-52`}
                   >
-                    {["All", "New", "Pending", "Under Review", "Approved", "Waitlisted", "Rejected"].map((status) => (
+                    {["All", "New", "Pending", "Under Review", "Approved", "Waitlisted", "Rejected", "Revoked"].map((status) => (
                       <option key={status} value={status}>{status === "All" ? "All statuses" : status}</option>
                     ))}
                   </select>
@@ -2133,6 +2157,41 @@ export default function AdminDashboard({
               Mark Fee as Paid
             </button>
           )}
+          <button
+            onClick={() => setModal("confirmStudentDelete")}
+            className="mt-3 w-full rounded-xl border border-rose-200 bg-rose-50 py-3.5 text-sm font-black text-rose-700 transition hover:border-rose-300 hover:bg-rose-100"
+          >
+            Delete Student Record
+          </button>
+        </Modal>
+      )}
+
+      {modal === "confirmStudentDelete" && selectedStudent && (
+        <Modal
+          title="Delete student record?"
+          subtitle={selectedStudent.id}
+          onClose={() => setModal("student")}
+        >
+          <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4">
+            <p className="font-bold text-slate-800">Remove {selectedStudent.name} from the active roster?</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              This removes the student&apos;s fee record, attendance, evaluation, and batch enrollment count. A linked approved admission will be marked Revoked.
+            </p>
+          </div>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              onClick={() => setModal("student")}
+              className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
+            >
+              Keep Student
+            </button>
+            <button
+              onClick={() => handleDeleteStudent(selectedStudent)}
+              className="rounded-xl bg-rose-600 px-4 py-3 text-sm font-black text-white transition hover:bg-rose-700"
+            >
+              Delete Student
+            </button>
+          </div>
         </Modal>
       )}
 
@@ -2166,7 +2225,7 @@ export default function AdminDashboard({
           <div className="mt-6">
             <p className="mb-3 text-xs font-black uppercase tracking-wider text-slate-400">Update application status</p>
             <div className="grid grid-cols-2 gap-2">
-              {["Under Review", "Approved", "Waitlisted", "Rejected"].map((status) => (
+              {["Under Review", "Approved", "Waitlisted", "Rejected", "Revoked"].map((status) => (
                 <button
                   key={status}
                   onClick={() => updateAdmissionStatus(selectedAdmission.id, status)}
@@ -2356,7 +2415,7 @@ export default function AdminDashboard({
                 <input className={inputClass} value={teacherForm.days} onChange={(e) => setTeacherForm((v) => ({ ...v, days: e.target.value }))} placeholder="Mon, Wed, Fri" />
               </Field>
               <Field label="Schedule / timings">
-                <input className={inputClass} value={teacherForm.time} onChange={(e) => setTeacherForm((v) => ({ ...v, time: e.target.value }))} placeholder="09:00 AM - 12:00 PM" />
+                <input className={inputClass} value={EVENING_TIME} readOnly aria-label="Evening teaching schedule" />
               </Field>
               <Field label="Status">
                 <select className={inputClass} value={teacherForm.status} onChange={(e) => setTeacherForm((v) => ({ ...v, status: e.target.value }))}>
@@ -2410,7 +2469,7 @@ export default function AdminDashboard({
                 <input className={inputClass} value={teacherReviewForm.days} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, days: e.target.value }))} />
               </Field>
               <Field label="Schedule / timings">
-                <input className={inputClass} value={teacherReviewForm.time} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, time: e.target.value }))} />
+                <input className={inputClass} value={EVENING_TIME} readOnly aria-label="Evening teaching schedule" />
               </Field>
               <Field label="Status">
                 <select className={inputClass} value={teacherReviewForm.status} onChange={(e) => setTeacherReviewForm((v) => ({ ...v, status: e.target.value }))}>
@@ -2469,7 +2528,7 @@ export default function AdminDashboard({
               <input className={inputClass} value={batchForm.days} onChange={(e) => setBatchForm((v) => ({ ...v, days: e.target.value }))} />
             </Field>
             <Field label="Class time">
-              <input className={inputClass} value={batchForm.time} onChange={(e) => setBatchForm((v) => ({ ...v, time: e.target.value }))} />
+              <input className={inputClass} value={EVENING_TIME} readOnly aria-label="Evening batch schedule" />
             </Field>
             <Field label="Capacity">
               <input type="number" min="1" className={inputClass} value={batchForm.capacity} onChange={(e) => setBatchForm((v) => ({ ...v, capacity: e.target.value }))} />

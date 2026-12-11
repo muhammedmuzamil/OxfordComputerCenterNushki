@@ -75,7 +75,7 @@ const COURSES = [
     category: "Basic Computer",
     short: "Build a strong foundation in computer operation and digital productivity.",
     duration: "3 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner",
     icon: "💻",
@@ -98,7 +98,7 @@ const COURSES = [
     category: "Designing",
     short: "Learn to create professional graphics, posters, social media designs, and branding.",
     duration: "3 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "🎨",
@@ -122,7 +122,7 @@ const COURSES = [
     category: "Video Editing",
     short: "Understand video editing, storytelling, transitions, and professional content creation.",
     duration: "3 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "🎬",
@@ -145,7 +145,7 @@ const COURSES = [
     category: "Web Development",
     short: "Learn how modern websites are designed, developed, and brought online.",
     duration: "6 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner to Advanced",
     icon: "🌐",
@@ -168,7 +168,7 @@ const COURSES = [
     category: "Basic Computer",
     short: "Build confident day-to-day office skills through guided document, spreadsheet, and presentation projects.",
     duration: "2 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner",
     icon: "MS",
@@ -190,7 +190,7 @@ const COURSES = [
     category: "Basic Computer",
     short: "Practice Urdu keyboarding and create well-structured bilingual pages for print and digital use.",
     duration: "6 Weeks",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner",
     icon: "IN",
@@ -211,7 +211,7 @@ const COURSES = [
     category: "Designing",
     short: "Create a cohesive visual identity and platform-ready promotional designs through practical briefs.",
     duration: "2 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "ID",
@@ -232,7 +232,7 @@ const COURSES = [
     category: "Video Editing",
     short: "Edit concise videos with clean pacing, readable titles, balanced audio, and platform-ready exports.",
     duration: "2 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Beginner to Intermediate",
     icon: "SF",
@@ -254,7 +254,7 @@ const COURSES = [
     category: "Web Development",
     short: "Move from web fundamentals to reusable React interfaces and responsive, project-based frontend work.",
     duration: "3 Months",
-    schedule: "Morning / Evening",
+    schedule: "Evening",
     seats: "Limited Seats",
     level: "Intermediate",
     icon: "RE",
@@ -618,11 +618,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
           onChange={update}
           className={fieldClass}
         >
-          <option value="">Select preferred batch</option>
-          <option>Morning</option>
-          <option>Afternoon</option>
-          <option>Evening</option>
-          <option>Flexible / To Be Discussed</option>
+          <option value="Evening">Evening</option>
         </select>
       </label>
 
@@ -667,9 +663,7 @@ function EnrollmentForm({ selectedCourse = "", onClose }) {
 
 /* ---------------- COURSE CARD ---------------- */
 
-function CourseCard({ course, onEnroll }) {
-  const [expanded, setExpanded] = useState(false);
-
+function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
   const iconBackground = {
     blue: "bg-blue-100 text-blue-700",
     purple: "bg-purple-100 text-purple-700",
@@ -734,7 +728,7 @@ function CourseCard({ course, onEnroll }) {
       </div>
 
       <button
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => onToggleExpanded(course.id)}
         aria-expanded={expanded}
         className="flex w-full items-center justify-between border-b border-slate-100 pb-4 text-sm font-bold text-[#082B59] transition hover:text-[#16B8E8]"
       >
@@ -793,6 +787,7 @@ export default function Home() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
+  const [expandedCourseIds, setExpandedCourseIds] = useState(() => new Set());
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState("");
   const [developerOpen, setDeveloperOpen] = useState(false);
@@ -1462,7 +1457,17 @@ export default function Home() {
           <div className="mt-8 grid min-w-0 auto-rows-fr items-stretch gap-5 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4" aria-live="polite" aria-label={`${filteredCourses.length} matching courses`}>
             {filteredCourses.map((course) => (
               <div className="ox-reveal h-full min-w-0" key={course.id}>
-                <CourseCard course={course} onEnroll={openEnrollment} />
+                <CourseCard
+                  course={course}
+                  onEnroll={openEnrollment}
+                  expanded={expandedCourseIds.has(course.id)}
+                  onToggleExpanded={(courseId) => setExpandedCourseIds((current) => {
+                    const next = new Set(current);
+                    if (next.has(courseId)) next.delete(courseId);
+                    else next.add(courseId);
+                    return next;
+                  })}
+                />
               </div>
             ))}
           </div>
@@ -1691,8 +1696,8 @@ export default function Home() {
               },
               {
                 icon: "calendar",
-                title: "Flexible Batch Timings",
-                text: "Morning and evening batch options, subject to availability.",
+                title: "Evening Batch Schedule",
+                text: "Evening batch schedule, subject to availability.",
               },
               {
                 icon: "users",

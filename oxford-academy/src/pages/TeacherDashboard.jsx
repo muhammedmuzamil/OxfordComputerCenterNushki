@@ -11,10 +11,10 @@ const FALLBACK_COURSES = [
 ];
 
 const FALLBACK_BATCHES = [
-  { id: "BC-01", course: "Basic Computer", room: "Computer Lab 1", days: "Mon, Wed, Fri", time: "09:00 AM - 10:30 AM", capacity: 25, enrolled: 0 },
-  { id: "GD-01", course: "Graphic Designing", room: "Design Lab", days: "Mon, Tue, Thu", time: "11:00 AM - 12:30 PM", capacity: 20, enrolled: 0 },
-  { id: "VE-01", course: "Video Editing", room: "Media Lab", days: "Tue, Thu, Sat", time: "02:00 PM - 03:30 PM", capacity: 20, enrolled: 0 },
-  { id: "WD-01", course: "Web Development", room: "Computer Lab 2", days: "Mon, Wed, Sat", time: "03:30 PM - 05:00 PM", capacity: 20, enrolled: 0 },
+  { id: "BC-01", course: "Basic Computer", room: "Computer Lab 1", days: "Mon, Wed, Fri", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 25, enrolled: 0 },
+  { id: "GD-01", course: "Graphic Designing", room: "Design Lab", days: "Mon, Tue, Thu", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
+  { id: "VE-01", course: "Video Editing", room: "Media Lab", days: "Tue, Thu, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
+  { id: "WD-01", course: "Web Development", room: "Computer Lab 2", days: "Mon, Wed, Sat", shift: "Evening", time: "04:30 PM - 06:30 PM", capacity: 20, enrolled: 0 },
 ];
 
 const TABS = [
@@ -206,15 +206,6 @@ export default function TeacherDashboard({
     if (actualBatch === batch.id) return true;
     if (student.batchId) return false;
     if (student.course !== batch.course) return false;
-    const preference = normalize(student.preferredBatch || student.batch);
-    if (["morning", "afternoon", "evening"].some((shift) => preference.includes(shift))) {
-      const match = String(batch.time || "").match(/(\d{1,2})(?::\d{2})?\s*(AM|PM)/i);
-      if (!match) return false;
-      const hour = Number(match[1]) % 12 + (match[2].toUpperCase() === "PM" ? 12 : 0);
-      if (preference.includes("morning")) return hour < 12;
-      if (preference.includes("afternoon")) return hour >= 12 && hour < 16;
-      return hour >= 16;
-    }
     return true;
   };
 
@@ -518,7 +509,7 @@ export default function TeacherDashboard({
                       <article key={batch.id} className="min-w-0 rounded-2xl border border-slate-100 bg-slate-50/80 p-4 transition hover:-translate-y-0.5 hover:border-[#F5B91B]/50 hover:bg-white hover:shadow-md">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-cyan-700">{batch.id}</p><h3 className="mt-1 break-words font-black text-[#082B59]">{batch.course}</h3></div>
-                          <span className="shrink-0 rounded-full bg-[#F5B91B]/20 px-2.5 py-1 text-[10px] font-black text-[#082B59]">{batch.time?.toLowerCase().includes("am") ? "Morning" : "Afternoon / Evening"}</span>
+                          <span className="shrink-0 rounded-full bg-[#F5B91B]/20 px-2.5 py-1 text-[10px] font-black text-[#082B59]">Evening</span>
                         </div>
                         <p className="mt-3 text-xs text-slate-600">{batch.days} · {batch.time}</p>
                         <p className="mt-1 text-xs text-slate-500">Lab allocation: {batch.room || "To be assigned"}</p>
