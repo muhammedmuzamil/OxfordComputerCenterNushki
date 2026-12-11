@@ -672,7 +672,7 @@ function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
   };
 
   return (
-    <article className="group flex h-full min-w-0 flex-col rounded-[25px] border border-slate-200/80 bg-white p-5 shadow-[0_8px_35px_rgba(8,43,89,0.045)] transition duration-500 hover:-translate-y-1 hover:border-[#16B8E8]/50 hover:shadow-[0_20px_50px_rgba(8,43,89,0.12)] sm:p-6">
+    <article data-course-id={course.id} className="group flex min-w-0 flex-col rounded-[25px] border border-slate-200/80 bg-white p-5 shadow-[0_8px_35px_rgba(8,43,89,0.045)] transition duration-500 hover:-translate-y-1 hover:border-[#16B8E8]/50 hover:shadow-[0_20px_50px_rgba(8,43,89,0.12)] sm:p-6">
       <div className="flex items-start justify-between">
         <div
           className={`flex h-14 w-14 items-center justify-center rounded-2xl text-2xl ${
@@ -728,8 +728,10 @@ function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
       </div>
 
       <button
+        type="button"
         onClick={() => onToggleExpanded(course.id)}
         aria-expanded={expanded}
+        aria-controls={`course-modules-${course.id}`}
         className="flex w-full items-center justify-between border-b border-slate-100 pb-4 text-sm font-bold text-[#082B59] transition hover:text-[#16B8E8]"
       >
         Course Modules
@@ -743,13 +745,15 @@ function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
       </button>
 
       <div
+        id={`course-modules-${course.id}`}
+        aria-hidden={!expanded}
         className={`grid transition-all duration-300 ${
           expanded
             ? "mt-4 grid-rows-[1fr] opacity-100"
             : "grid-rows-[0fr] opacity-0"
         }`}
       >
-        <div className="overflow-hidden">
+        <div className="min-h-0 overflow-hidden">
           <ul className="space-y-3">
             {course.modules.map((module, index) => (
               <li
@@ -767,8 +771,9 @@ function CourseCard({ course, onEnroll, expanded, onToggleExpanded }) {
       </div>
 
       <button
+        type="button"
         onClick={() => onEnroll(course.title)}
-        className="mt-auto flex w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#16B8E8] hover:text-[#082B59] sm:mt-6"
+        className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#082B59] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#16B8E8] hover:text-[#082B59]"
       >
         Enroll in Course <Icon name="arrow" size={16} />
       </button>
@@ -788,6 +793,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [expandedCourseIds, setExpandedCourseIds] = useState(() => new Set());
+  const [hideApplyShortcut, setHideApplyShortcut] = useState(false);
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState("");
   const [developerOpen, setDeveloperOpen] = useState(false);
@@ -796,6 +802,7 @@ export default function Home() {
   const [headerScrolled, setHeaderScrolled] = useState(false);
 
   const coursesRef = useRef(null);
+  const footerRef = useRef(null);
 
   useEffect(() => {
     const handleScroll = () => setHeaderScrolled(window.scrollY > 25);
@@ -803,6 +810,31 @@ export default function Home() {
     handleScroll();
 
     return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const footer = footerRef.current;
+    if (!footer) return undefined;
+
+    if (typeof IntersectionObserver === "undefined") {
+      const updateShortcutVisibility = () => {
+        setHideApplyShortcut(footer.getBoundingClientRect().top <= window.innerHeight + 140);
+      };
+      window.addEventListener("scroll", updateShortcutVisibility, { passive: true });
+      window.addEventListener("resize", updateShortcutVisibility);
+      updateShortcutVisibility();
+      return () => {
+        window.removeEventListener("scroll", updateShortcutVisibility);
+        window.removeEventListener("resize", updateShortcutVisibility);
+      };
+    }
+
+    const footerObserver = new IntersectionObserver(
+      ([entry]) => setHideApplyShortcut(entry.isIntersecting),
+      { rootMargin: "0px 0px 140px 0px", threshold: 0 }
+    );
+    footerObserver.observe(footer);
+    return () => footerObserver.disconnect();
   }, []);
 
   useEffect(() => {
@@ -837,7 +869,13 @@ export default function Home() {
   }, [activeCategory, search]);
 
   const selectCategory = (nextCategory) => {
+    setExpandedCourseIds(new Set());
     setCategory(CATEGORIES.includes(nextCategory) ? nextCategory : "All");
+  };
+
+  const updateCourseSearch = (nextSearch) => {
+    setExpandedCourseIds(new Set());
+    setSearch(nextSearch);
   };
 
   const openEnrollment = (course = "") => {
@@ -1419,14 +1457,14 @@ export default function Home() {
               <Icon name="search" size={21} className="ml-3 text-[#16B8E8]" />
               <input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => updateCourseSearch(e.target.value)}
                 placeholder="Search courses, skills or modules..."
                 className="w-full bg-transparent py-2 text-sm outline-none placeholder:text-slate-400"
                 aria-label="Search courses"
               />
               {search && (
                 <button
-                  onClick={() => setSearch("")}
+                  onClick={() => updateCourseSearch("")}
                   className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-500"
                 >
                   Clear
@@ -1454,9 +1492,9 @@ export default function Home() {
           </div>
 
           {/* Course grid */}
-          <div className="mt-8 grid min-w-0 auto-rows-fr items-stretch gap-5 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4" aria-live="polite" aria-label={`${filteredCourses.length} matching courses`}>
+          <div className="mt-8 grid min-w-0 items-start gap-5 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4" aria-live="polite" aria-label={`${filteredCourses.length} matching courses`}>
             {filteredCourses.map((course) => (
-              <div className="ox-reveal h-full min-w-0" key={course.id}>
+              <div className="ox-reveal min-w-0 self-start" key={course.id}>
                 <CourseCard
                   course={course}
                   onEnroll={openEnrollment}
@@ -1483,8 +1521,8 @@ export default function Home() {
               </p>
               <button
                 onClick={() => {
-                  setSearch("");
-                  setCategory("All");
+                  updateCourseSearch("");
+                  selectCategory("All");
                 }}
                 className="mt-5 font-bold text-[#16B8E8]"
               >
@@ -1780,7 +1818,7 @@ export default function Home() {
           FOOTER
       ===================================================== */}
 
-      <footer className="bg-[#04172f] text-white">
+      <footer ref={footerRef} className="bg-[#04172f] text-white">
         <div className="mx-auto max-w-[1440px] px-5 pb-8 pt-16 sm:px-10 lg:px-16">
           <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
             {/* Brand */}
@@ -1851,7 +1889,7 @@ export default function Home() {
                   <button
                     key={course.id}
                     onClick={() => {
-                      setCategory(course.category);
+                      selectCategory(course.category);
                       scrollToCourses();
                     }}
                     className="w-fit text-left text-sm text-blue-100/60 transition hover:translate-x-1 hover:text-[#16B8E8]"
@@ -2031,7 +2069,11 @@ export default function Home() {
       <button
         onClick={() => openEnrollment("")}
         aria-label="Apply for admission"
-        className="fixed bottom-5 right-5 z-40 flex h-14 items-center gap-3 rounded-full bg-[#F5B91B] px-5 text-sm font-black text-[#082B59] shadow-xl shadow-[#082B59]/20 transition hover:-translate-y-1 hover:bg-white"
+        aria-hidden={hideApplyShortcut}
+        tabIndex={hideApplyShortcut ? -1 : 0}
+        className={`fixed bottom-5 right-5 z-40 flex h-14 items-center gap-3 rounded-full bg-[#F5B91B] px-5 text-sm font-black text-[#082B59] shadow-xl shadow-[#082B59]/20 transition duration-300 ease-out hover:-translate-y-1 hover:bg-white motion-reduce:transition-none ${
+          hideApplyShortcut ? "pointer-events-none translate-y-4 opacity-0" : "translate-y-0 opacity-100"
+        }`}
       >
         <Icon name="graduation" size={21} />
         <span className="hidden sm:inline">Apply Now</span>
